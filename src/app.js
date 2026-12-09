@@ -139,7 +139,9 @@
       toast('帳簿を開きました' + (name ? ': ' + name : ''), 'ok');
       App.show('home');
       checkFundMapping();
+      return true;
     } catch (e) { console.error(e); toast(e.message, 'error'); }
+    return false;
   }
 
   // 起動時(local): localStorage の下書き。読込か「空の帳簿で始める」を選ぶまで自動保存は始めない

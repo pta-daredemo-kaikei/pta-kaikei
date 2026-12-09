@@ -3989,6 +3989,20 @@ var TabSettings = (function () {
         el('button.btn', { type: 'button', onClick: () => Store.downloadText(Calc.entriesCSV(d, d.entries.slice().sort((a, b) => a.date.localeCompare(b.date))), (org.name || 'PTA') + '_' + org.fiscalYearLabel + '_記録一覧.csv', 'text/csv') }, 'CSV書き出し(記録)'),
         el('button.btn', { type: 'button', onClick: loadSample }, 'サンプルデータを入れる')
       ]),
+      // 貼り付け取り込み: ファイル選択が使いにくい端末(iPad・クラウド版のダイアログ内)向け。検証・確認・normalize・保存は PtaApp.loadText と同じ経路
+      (() => {
+        const ta = el('textarea#paste-json', { rows: 4, placeholder: '帳簿ファイル(.json)の中身をここに貼り付けてください', spellcheck: 'false', style: { width: '100%', fontFamily: 'ui-monospace, monospace', fontSize: '12px' } });
+        return el('details', { style: { marginTop: '10px' } }, [
+          el('summary', { style: { cursor: 'pointer' } }, '帳簿データ(JSON)を貼り付けて取り込む'),
+          el('p.muted', { style: { margin: '6px 0', fontSize: '12.5px' } }, 'ファイル選択が使いにくい端末向けです。帳簿ファイル(.json)をテキストとして開き、全文をコピーして貼り付け、「取り込む(置き換え)」を押してください。いま開いている帳簿は置き換えられます。'),
+          ta,
+          el('div.row', { style: { marginTop: '6px' } }, el('button.btn#paste-import', { type: 'button', onClick: async () => {
+            const text = ta.value.trim();
+            if (!text) { UI.toast('貼り付け欄が空です', 'error'); return; }
+            if (await PtaApp.loadText(text, '貼り付け')) ta.value = '';
+          } }, '取り込む(置き換え)'))
+        ]);
+      })(),
       el('p.muted', { style: { marginTop: '10px', fontSize: '12.5px' } }, Store.isGas()
         ? '帳簿は変更の 2 秒後にこのスプレッドシート(非表示シート _data)へ自動保存されます(この端末には残りません)。月次照合の保存と年度繰越のときは自動でスナップショットも作ります。'
         : 'ヘッダの「下書き HH:MM」はこのブラウザの中(localStorage)に残る下書きで、本保存ではありません(写真は含まれず、ブラウザのデータ消去や別のパソコンでは見られません)。作業の終わりには必ず「帳簿を保存」で .json ファイルを残してください。前回の保存から変更があると「帳簿を保存」ボタンに ● が付きます。' + (Store.S.fileHandle ? ' 現在の保存先: ' + Store.S.fileHandle.name : '')),
@@ -4243,7 +4257,9 @@ var TabSettings = (function () {
       toast('帳簿を開きました' + (name ? ': ' + name : ''), 'ok');
       App.show('home');
       checkFundMapping();
+      return true;
     } catch (e) { console.error(e); toast(e.message, 'error'); }
+    return false;
   }
 
   // 起動時(local): localStorage の下書き。読込か「空の帳簿で始める」を選ぶまで自動保存は始めない

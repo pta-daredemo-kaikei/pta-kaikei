@@ -263,6 +263,28 @@ await step('帳簿ファイル(JSON)の書き出し → 読み込みで完全復
   await state(async (t) => { await Store.loadFromText(t); }, text);
   assert.equal(await state(() => { const d = JSON.parse(JSON.stringify(Store.data)); delete d.meta; return JSON.stringify(d); }), before);
 });
+await step('設定「データ」: 帳簿データ(JSON)を貼り付けて取り込む(置き換え) → 確認 → 復元', async () => {
+  const text = await state(() => Store.serialize());
+  const before = await state(() => { const d = JSON.parse(JSON.stringify(Store.data)); delete d.meta; return JSON.stringify(d); });
+  const altered = JSON.stringify(Object.assign(JSON.parse(text), { org: Object.assign(JSON.parse(text).org, { name: '貼付テストPTA' }) }));
+  await tab('設定');
+  await page.click('summary:has-text("帳簿データ(JSON)を貼り付けて取り込む")');
+  await page.click('#paste-import'); await page.waitForTimeout(150);
+  assert.equal(await page.locator('.modal-back.show').count(), 0, '空欄では確認を出さずトースト');
+  await page.fill('#paste-json', '{ これはJSONではない'); await page.click('#paste-import'); await page.waitForTimeout(150);
+  assert.ok(await page.isVisible('.toast:has-text("JSON として読めませんでした")'));
+  await page.fill('#paste-json', altered); await page.click('#paste-import'); await page.waitForTimeout(150);
+  assert.ok(await page.isVisible('.modal-back.show:has-text("置き換え"), .modal-back.show:has-text("閉じて")'), '置き換えの確認ダイアログ');
+  await page.click('.modal-back.show .modal-foot .btn.primary'); await page.waitForTimeout(400);
+  assert.equal(await state(() => Store.data.org.name), '貼付テストPTA');
+  assert.ok(await state(() => Store.data.entries.length > 0), '伝票も取り込まれる');
+  // 元に戻す(同じ経路)
+  await tab('設定'); await page.click('summary:has-text("帳簿データ(JSON)を貼り付けて取り込む")');
+  assert.equal(await state(() => document.getElementById('paste-json').value), '', '取り込み成功後は欄を空にする');
+  await page.fill('#paste-json', text); await page.click('#paste-import'); await page.waitForTimeout(150);
+  await page.click('.modal-back.show .modal-foot .btn.primary'); await page.waitForTimeout(400);
+  assert.equal(await state(() => { const d = JSON.parse(JSON.stringify(Store.data)); delete d.meta; return JSON.stringify(d); }), before);
+});
 await step('保存→再読込→復元: localStorage の下書きで完全復元', async () => {
   await page.waitForTimeout(600); // 自動保存待ち
   const before = await snapshot();
