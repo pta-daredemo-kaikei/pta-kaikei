@@ -21,20 +21,23 @@ var TabAdvance = (function () {
     const tb = el('tbody');
     for (const p of people) {
       const open = openPeople.has(p.person);
-      tb.appendChild(el('tr.person-row', { onClick: (e) => { if (e.target.closest('button')) return; if (open) openPeople.delete(p.person); else openPeople.add(p.person); App.refresh(); } }, [
-        el('td', [el('span', { style: { marginRight: '6px', color: 'var(--ink-3)' } }, open ? '▾' : '▸'), el('b', p.person)]),
-        el('td.num', p.count + ' 件'), el('td.num', fmt(p.total)), el('td.nowrap', p.lastDate),
-        el('td.actions', el('button.btn.small.primary', { type: 'button', onClick: () => createSettlement(p) }, '精算書を作る'))
-      ]));
-      if (open) {
+      const arrow = el('span', { style: { marginRight: '6px', color: 'var(--ink-3)' } }, open ? '▾' : '▸');
+      const buildDetail = () => {
         const inner = el('tbody');
         for (const e of p.entries.slice().sort((a, b) => a.date.localeCompare(b.date))) {
           inner.appendChild(el('tr', [el('td.nowrap', e.date), el('td.muted', e.no || ''), el('td', Calc.voucherAccountsLabel(d, e)), el('td', e.desc || ''), el('td.num', fmt(Calc.voucherTotal(e))), el('td', e.receipt ? '✓' : '—'), el('td.actions', el('button.btn.small.ghost', { type: 'button', onClick: () => App.show('entries', { edit: e.id }) }, '伝票を開く'))]));
           const ls = Calc.linesOf(e);
           if (ls.length > 1) for (const l of ls) inner.appendChild(el('tr.detail', [el('td'), el('td'), el('td.name', Calc.fundName(d, l.fundId) + ' / ' + Calc.accountName(d, l.accountId) + (l.detailId ? '(' + Calc.detailName(d, l.detailId) + ')' : '')), el('td', l.desc || ''), el('td.num', fmt(l.amount)), el('td'), el('td')]));
         }
-        tb.appendChild(el('tr.detail', el('td', { colspan: 5 }, el('table.tbl.compact', [el('thead', el('tr', [el('th', '日付'), el('th', '伝票No'), el('th', '科目'), el('th', '内容'), el('th.num', '金額'), el('th', '領収書'), el('th', '')])), inner]))));
-      }
+        return el('table.tbl.compact', [el('thead', el('tr', [el('th', '日付'), el('th', '伝票No'), el('th', '科目'), el('th', '内容'), el('th.num', '金額'), el('th', '領収書'), el('th', '')])), inner]);
+      };
+      const row = el('tr.person-row', { onClick: (e) => { if (e.target.closest('button')) return; const opened = UI.expandRow(row, buildDetail, { colspan: 5 }); if (opened) openPeople.add(p.person); else openPeople.delete(p.person); arrow.textContent = opened ? '▾' : '▸'; } }, [
+        el('td', [arrow, el('b', p.person)]),
+        el('td.num', p.count + ' 件'), el('td.num', fmt(p.total)), el('td.nowrap', p.lastDate),
+        el('td.actions', el('button.btn.small.primary', { type: 'button', onClick: () => createSettlement(p) }, '精算書を作る'))
+      ]);
+      tb.appendChild(row);
+      if (open) UI.expandRow(row, buildDetail, { colspan: 5, instant: true });
     }
     main.appendChild(el('div.panel', [
       el('div.panel-head', [el('h2', '未精算の立替(人別)'), el('div.row', [el('span.muted', '合計'), el('b.num', fmt(ua.total) + ' 円'), el('button.btn.small', { type: 'button', onClick: () => App.show('entries') }, '立替を記録する(日々の記録)')])]),

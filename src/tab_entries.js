@@ -325,11 +325,11 @@ var TabEntries = (function () {
     for (const s of d.advances.settlements) if (s.entryIds.length === 1) { const p = Calc.payoutOf(d, s); if (p) payoutParent.set(p.id, s.entryIds[0]); }
     const listIds = new Set(list.map(e => e.id));
     let shown = 0;
-    const linesRow = (e, ls) => el('tr.detail.lines', el('td', { colspan: 10 }, el('table.tbl.compact', [
+    const linesTable = (e, ls) => el('table.tbl.compact', [
       el('thead', el('tr', [el('th', '#'), el('th', '会計区分'), el('th', '科目'), el('th', '内訳項目'), el('th.num', '金額'), el('th', '行摘要')])),
       el('tbody', ls.map((l, i) => el('tr', [el('td.num.muted', String(i + 1)), el('td', Calc.fundName(d, l.fundId)), el('td', Calc.accountName(d, l.accountId)), el('td.muted', Calc.detailName(d, l.detailId)), el('td.num', fmt(l.amount)), el('td', l.desc || '')]))),
       el('tfoot', el('tr.total', [el('td', { colspan: 4 }, '伝票合計'), el('td.num', fmt(Calc.voucherTotal(e))), el('td', e.memo ? 'メモ: ' + e.memo : '')]))
-    ])));
+    ]);
     for (const e of list) {
       const typeF = sf.state.filters.type;
       if (e.type === 'settlement' && !(typeF && typeF.has(TYPE.settlement)) && payoutParent.has(e.id) && listIds.has(payoutParent.get(e.id))) continue;
@@ -338,12 +338,12 @@ var TabEntries = (function () {
       const ls = Calc.linesOf(e);
       const open = expanded.has(e.id);
       const arrow = el('span', { style: { marginRight: '4px', color: 'var(--ink-3)' } }, ls.length ? (open ? '▾' : '▸') : ' ');
-      // 展開/折りたたみは該当行の DOM だけ差し替える(全体を再描画するとスクロール位置が先頭に戻るため)
+      // 展開/折りたたみは該当行の DOM だけ(UI.expandRow: ぐいっと開くアニメーション、行の画面位置は動かさない)
       const row = el('tr.voucher-row' + (e.id === editingId ? '.sel' : ''), { style: { cursor: 'pointer' }, onClick: (ev) => {
         if (ev.target.closest('button') || !ls.length) return;
-        const next = row.nextElementSibling;
-        if (expanded.has(e.id)) { expanded.delete(e.id); if (next && next.classList.contains('lines')) next.remove(); arrow.textContent = '▸'; }
-        else { expanded.add(e.id); row.parentNode.insertBefore(linesRow(e, ls), next); arrow.textContent = '▾'; }
+        const opened = UI.expandRow(row, () => linesTable(e, ls), { colspan: 10, cls: '.lines' });
+        if (opened) expanded.add(e.id); else expanded.delete(e.id);
+        arrow.textContent = opened ? '▾' : '▸';
       } }, [
         el('td.nowrap', [arrow, e.date]),
         el('td.muted.nowrap', e.no || ''),
@@ -357,7 +357,7 @@ var TabEntries = (function () {
         el('td.actions', el('button.btn.small', { type: 'button', onClick: () => { editingId = e.id; App.refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, '編集'))
       ]);
       tb.appendChild(row);
-      if (open && ls.length) tb.appendChild(linesRow(e, ls));
+      if (open && ls.length) UI.expandRow(row, () => linesTable(e, ls), { colspan: 10, cls: '.lines', instant: true });
       // 精算済の立替: 従属行「↳ 精算 日付 口座 金額」
       if (adv && adv.status === 'settled' && e.payment === 'advance') {
         const s = adv.settlementId ? Calc.byId(d.advances.settlements, adv.settlementId) : null;

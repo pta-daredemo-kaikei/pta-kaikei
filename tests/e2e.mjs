@@ -216,10 +216,10 @@ await step('スクロール: 一覧最下部の伝票行をクリックしても
   assert.ok(y0 > 300, 'スクロールできる長さがある: ' + y0);
   const rows = page.locator('tr.voucher-row'); const n = await rows.count(); assert.ok(n >= 20, '一覧 ' + n + ' 件');
   const linesBefore = await page.locator('tr.detail.lines').count();
-  await rows.last().click(); await page.waitForTimeout(200);
+  await rows.last().click(); await page.waitForTimeout(400);
   assert.equal(await state(() => window.scrollY), y0, '展開後も scrollY が変わらない');
   assert.equal(await page.locator('tr.detail.lines').count(), linesBefore + 1, '明細行が展開される');
-  await rows.last().click(); await page.waitForTimeout(200);
+  await rows.last().click(); await page.waitForTimeout(400);
   assert.equal(await page.locator('tr.detail.lines').count(), linesBefore, '折りたたみ');
   assert.equal(await state(() => window.scrollY), y0);
   // 全体再描画(フィルタ変更)でも位置を保つ
@@ -236,6 +236,45 @@ await step('スクロール: 一覧最下部の伝票行をクリックしても
   assert.ok(yA === yB || yA === await state(() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)), '立替タブ: ' + yB + ' -> ' + yA);
   await page.locator('tr.person-row').first().click(); await page.waitForTimeout(100);
   await page.evaluate(() => window.scrollTo(0, 0));
+});
+await step('展開アニメーション: height が段階的に増え、完了後 auto・行の top は前後一致(±1px)・閉じると逆再生で消える・reduced-motion は即時', async () => {
+  await tab('日々の記録');
+  const r = await page.evaluate(async () => {
+    const raf = () => new Promise(res => requestAnimationFrame(res));
+    const row = Array.from(document.querySelectorAll('tr.voucher-row')).filter(x => !x.nextElementSibling || !x.nextElementSibling.classList.contains('expand'))[6];
+    row.scrollIntoView({ block: 'center' }); await raf(); await raf();
+    const top0 = row.getBoundingClientRect().top, y0 = window.scrollY;
+    row.click();
+    const hs = [];
+    for (let i = 0; i < 8; i++) { await raf(); const w = row.nextElementSibling.querySelector('.expand-body'); hs.push(Math.round(w.getBoundingClientRect().height)); }
+    await new Promise(res => setTimeout(res, 450));
+    const w = row.nextElementSibling.querySelector('.expand-body');
+    const out = { hs, finalStyle: w.style.height, finalH: w.getBoundingClientRect().height, top0, top1: row.getBoundingClientRect().top, y0, y1: window.scrollY, cls: row.nextElementSibling.className };
+    // 閉じる: 逆再生 → 行が消える
+    row.click();
+    const hc = [];
+    for (let i = 0; i < 6; i++) { await raf(); const n = row.nextElementSibling; const ww = n && n.querySelector('.expand-body'); hc.push(ww ? Math.round(ww.getBoundingClientRect().height) : -1); }
+    await new Promise(res => setTimeout(res, 450));
+    out.hc = hc; out.closed = !(row.nextElementSibling && row.nextElementSibling.classList.contains('expand')); out.top2 = row.getBoundingClientRect().top;
+    return out;
+  });
+  assert.ok(new Set(r.hs).size >= 2, '2 フレーム以上で異なる高さ: ' + r.hs);
+  assert.ok(r.hs.every((h, i) => i === 0 || h >= r.hs[i - 1]), '単調に増える: ' + r.hs);
+  assert.equal(r.finalStyle, 'auto', '完了後は height:auto'); assert.ok(r.finalH > 30, '展開後の高さ ' + r.finalH);
+  assert.ok(Math.abs(r.top1 - r.top0) <= 1, '行の top が前後一致: ' + r.top0 + ' → ' + r.top1);
+  assert.ok(/\blines\b/.test(r.cls) && /\bexpand\b/.test(r.cls));
+  assert.ok(r.hc.some((h, i) => i > 0 && h >= 0 && h < r.hc[0]), '閉じるとき高さが減る: ' + r.hc);
+  assert.ok(r.closed, '閉じ終わると展開行が消える'); assert.ok(Math.abs(r.top2 - r.top0) <= 1, '閉じた後も行の top が一致: ' + r.top2);
+  // reduced-motion: 即時に height:auto
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const q = await page.evaluate(() => { const row = Array.from(document.querySelectorAll('tr.voucher-row')).filter(x => !x.nextElementSibling || !x.nextElementSibling.classList.contains('expand'))[8]; row.click(); const w = row.nextElementSibling.querySelector('.expand-body'); const o = { style: w.style.height, h: w.getBoundingClientRect().height }; row.click(); o.closed = !(row.nextElementSibling && row.nextElementSibling.classList.contains('expand')); return o; });
+  assert.equal(q.style, 'auto'); assert.ok(q.h > 30); assert.ok(q.closed, 'reduced-motion では即時に閉じる');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // 立替タブも同じ部品
+  await tab('立替');
+  const a = await page.evaluate(async () => { const raf = () => new Promise(res => requestAnimationFrame(res)); const row = document.querySelector('tr.person-row'); row.click(); const hs = []; for (let i = 0; i < 6; i++) { await raf(); hs.push(Math.round(row.nextElementSibling.querySelector('.expand-body').getBoundingClientRect().height)); } await new Promise(res => setTimeout(res, 450)); return { hs, cls: row.nextElementSibling.className, auto: row.nextElementSibling.querySelector('.expand-body').style.height }; });
+  assert.ok(new Set(a.hs).size >= 2 && /expand/.test(a.cls) && a.auto === 'auto', JSON.stringify(a));
+  await page.evaluate(() => document.querySelector('tr.person-row').click()); await page.waitForTimeout(450);
 });
 await step('一覧の列ヘッダー: 合計の降順/昇順/解除、科目チェックで絞込(件数・合計が変わる・チップ)、期間、すべて解除、従属行の追随、立替タブの並び替え', async () => {
   await tab('日々の記録');

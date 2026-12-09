@@ -219,6 +219,46 @@ var UI = (function () {
     return arr;
   }
 
+  // ---------- 行の展開(UI.expandRow): 行の直下に展開行をアニメーション付きで出し入れする ----------
+  // 展開部は tr > td > div.expand-body(height 0 → scrollHeight、opacity 0 → 1、220ms)。開き終わったら height:auto(内容変化に追随)。閉じるときは逆再生。
+  // クリックした行の画面上の位置は動かさない: 前後で row の top を比べ、ずれた分だけ scrollingElement.scrollTop を補正(iframe 内でも有効)。
+  // prefers-reduced-motion: reduce または opts.instant ならアニメーションなし。戻り値: true=開いた / false=閉じた
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function expandRow(row, build, opts) {
+    opts = opts || {};
+    const colspan = opts.colspan || row.children.length;
+    const next = row.nextElementSibling;
+    const existing = next && next.classList.contains('expand') ? next : null;
+    const top0 = row.getBoundingClientRect().top;
+    const fix = () => { const dy = row.getBoundingClientRect().top - top0; if (Math.abs(dy) > 0.5) { const se = document.scrollingElement || document.documentElement; se.scrollTop += dy; } };
+    const anim = !opts.instant && !reducedMotion();
+    const onEnd = (wrap, done) => {
+      let fired = false;
+      const h = (ev) => { if (ev && ev.target !== wrap) return; if (fired) return; fired = true; wrap.removeEventListener('transitionend', h); done(); };
+      wrap.addEventListener('transitionend', h);
+      setTimeout(() => h(null), 400);   // transitionend が来ない環境の保険
+    };
+    if (existing) {
+      const wrap = existing.querySelector('.expand-body');
+      if (!anim || !wrap) { existing.remove(); fix(); return false; }
+      wrap.style.height = wrap.getBoundingClientRect().height + 'px'; wrap.style.overflow = 'hidden';
+      wrap.getBoundingClientRect();   // reflow してから 0 へ
+      wrap.style.height = '0px'; wrap.style.opacity = '0';
+      onEnd(wrap, () => { existing.remove(); fix(); });
+      return false;
+    }
+    const wrap = el('div.expand-body', el('div.expand-inner', build()));
+    const tr = el('tr.detail.expand' + (opts.cls || ''), el('td', { colspan }, wrap));
+    row.parentNode.insertBefore(tr, next);
+    if (!anim) { wrap.style.height = 'auto'; fix(); return true; }
+    wrap.style.height = '0px'; wrap.style.opacity = '0'; wrap.style.overflow = 'hidden';
+    wrap.getBoundingClientRect();
+    wrap.style.height = wrap.scrollHeight + 'px'; wrap.style.opacity = '1';
+    onEnd(wrap, () => { wrap.style.height = 'auto'; wrap.style.overflow = ''; fix(); });
+    fix();
+    return true;
+  }
+
   // ---------- ポップオーバー(列フィルタ用。anchor の下に出し、外側クリック / Esc で閉じる) ----------
   let popover = null;
   function closePopover() { if (popover) { popover.remove(); popover = null; document.removeEventListener('mousedown', onDocDown, true); document.removeEventListener('keydown', onDocKey, true); } }
@@ -386,5 +426,5 @@ var UI = (function () {
     }
   };
 
-  return { el, append, clear, esc, fmt, yen, select, amountInput, readAmount, field, badge, toast, modal, confirm, prompt, alert, showImage, shrinkImage, enableRowDrag, moveItem, tableSortFilter, openPopover, closePopover, App };
+  return { el, append, clear, esc, fmt, yen, select, amountInput, readAmount, field, badge, toast, modal, confirm, prompt, alert, showImage, shrinkImage, enableRowDrag, moveItem, tableSortFilter, openPopover, closePopover, expandRow, App };
 })();
