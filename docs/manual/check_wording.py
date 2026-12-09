@@ -4,7 +4,7 @@
 プレースホルダ(n, N, X, HH:MM, V-xxxx, ○○, …)は任意の文字列として照合する。"""
 import html, json, re, sys, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
-src = ''.join(p.read_text() for p in (HERE / '..' / '..' / 'src').glob('*.js')).replace("\\'", "'")
+src = ''.join(p.read_text() for p in list((HERE / '..' / '..' / 'src').glob('*.js')) + list((HERE / '..' / '..' / 'gas').glob('*.gs'))).replace("\\'", "'")
 page = pathlib.Path(HERE / 'index.html').read_text()
 body = re.sub(r'<style>.*?</style>|<script>.*?</script>', '', page, flags=re.S)
 chips = sorted(set(html.unescape(c) for c in re.findall(r'<b class="ui">(.*?)</b>', body)))

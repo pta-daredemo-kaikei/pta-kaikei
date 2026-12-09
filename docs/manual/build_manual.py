@@ -78,10 +78,10 @@ F = {}
 # 共通
 F['header-clean'] = fig('pc-empty', 'fig-header-clean', (1090, 0, 1360, 55), [dict(rect='open', n=1), dict(rect='save', n=2)], '右上のボタン(保存済みのとき)。① 帳簿を開く ② 帳簿を保存')
 F['header-dirty'] = fig('pc-home', 'fig-header-dirty', (880, 0, 1360, 55), [dict(rect='savestate', n=1, pad=3), dict(rect='save', n=2)], '変更があるとき。① 下書き HH:MM(このブラウザ内のみ) ② 琥珀色の「● 帳簿を保存」= まだファイルに保存していない')
-F['data'] = fig('pc-settings', 'fig-data', (60, 1035, 790, 1130), [dict(rect='save', n=1), dict(rect='saveAs', n=2), dict(rect='openBtn', n=3), dict(rect='csv', n=4), dict(rect='sample', n=5)], '「設定」→ データ。① 帳簿を保存 ② 名前を付けて保存 ③ 帳簿を開く ④ CSV書き出し(記録) ⑤ サンプルデータを入れる')
+F['data'] = fig('pc-settings', 'fig-data', (60, R('pc-settings', 'dataHead')[1] - 15, 790, R('pc-settings', 'save')[1] + 50), [dict(rect='save', n=1), dict(rect='saveAs', n=2), dict(rect='openBtn', n=3), dict(rect='csv', n=4), dict(rect='sample', n=5)], '「設定」→ データ。① 帳簿を保存 ② 名前を付けて保存 ③ 帳簿を開く ④ CSV書き出し(記録) ⑤ サンプルデータを入れる')
 F['restore'] = modal_fig('pc-restore-dialog', 'fig-restore', [dict(rect='ok', n=1), dict(rect='cancel', n=2)], '起動時の「下書きの復元」。① 復元する(ふだんはこちら) ② 空の帳簿で始める(下書きは退避されるが画面は空になる)')
 F['tabs'] = fig('pc-empty', 'fig-tabs', (0, 50, 760, 105), [dict(rect=(0, 55, 740, 44), n=1, pad=2)], '① 上に並ぶ 9 つのタブ(右端の「帳票印刷」「設定」まで)')
-F['sample'] = fig('pc-settings-empty', 'fig-sample', (60, 1035, 790, 1130), [dict(rect='sample', n=5)], '「設定」→ データ。⑤ サンプルデータを入れる(番号は 0 章の図と同じ)')
+F['sample'] = fig('pc-settings-empty', 'fig-sample', (60, R('pc-settings-empty', 'sample')[1] - 50, 790, R('pc-settings-empty', 'sample')[1] + 50), [dict(rect='sample', n=5)], '「設定」→ データ。⑤ サンプルデータを入れる(番号は 0 章の図と同じ)')
 F['guide'] = fig('pc-empty', 'fig-guide', (60, 220, 760, 505), [dict(rect=(79, 232, 200, 24), n=1), dict(rect=(79, 280, 640, 215), n=2, pad=3)], '空の帳簿のホーム。① はじめてガイド(0 / 5) ② 5 つの手順。右端の「開く」でそのタブへ。全部終わると消える')
 F['cards'] = fig('pc-home', 'fig-cards', (60, 220, 680, 345), [dict(rect='card1', n=1), dict(rect=(361, 227, 301, 110), n=2)], 'ホームのカード。① 口座残高合計(現金を含む) ② 現金残高(右に「未精算の立替」「予算執行率(支出)」が続く)')
 F['warn'] = fig('pc-home', 'fig-warn', (60, 355, 672, 500), [dict(rect='warnHead', n=1), dict(rect='warnReconBtn', n=2)], 'ホームの ① 警告一覧。行の右端のボタン(② 照合する / 開く / 一覧を見る)で直す画面へ')
@@ -105,25 +105,30 @@ F['budget-add'] = fig('pc-budget', 'fig-budget-add', (1000, 245, 1300, 300), [di
 F['budget-detail'] = fig('pc-budget-detail', 'fig-budget-detail', (355, 395, 1000, 600), [dict(rect='qty', n=1), dict(rect='unit', n=2), dict(rect='detailAmt', n=3), dict(rect='addQty', n=4), dict(rect='addDetail', n=5)], '内訳を開いたところ。① 数量 ② 単価 ③ 金額(自動) ④ ＋ 数量×単価の行 ⑤ ＋ 内訳行(金額だけの行)')
 F['budget-drop'] = fig('pc-budget', 'fig-budget-drop', (480, 1010, 1180, 1085), [dict(rect=(500, 1019, 660, 54), n=1, pad=3)], '表の下の ① 点線の枠(ここに科目をドロップして予算行を追加)に落としてもよい')
 # ④ 伝票
-F['v-head'] = fig('pc-entries', 'fig-v-head', (60, 175, 890, 310), [dict(rect='date', n=1), dict(rect='segType', n=2), dict(rect='segPay', n=3), dict(rect='acct', n=4), dict(rect='receipt', n=6)], '伝票を登録(左側)。① 日付 ② 種別(お金の向き) ③ どこから払った? ④ 支払った口座 ⑥ 領収書 あり')
-F['v-desc'] = fig('pc-entries', 'fig-v-desc', (880, 175, 1300, 245), [dict(rect='desc', n=5)], '(右側)⑤ 摘要(相手先・用件)')
-F['v-lines'] = fig('pc-entries', 'fig-v-lines', (60, 340, 830, 482), [dict(rect='lineFund', n=7), dict(rect='lineAcc', n=8), dict(rect='lineAmt', n=9), dict(rect='addLine', n=10), dict(rect=(79, 410, 740, 29), n=11, pad=2)], '明細行。⑦ 会計区分 ⑧ 科目を選ぶ ⑨ 金額 ⑩ ＋ 行を追加(科目が複数のとき) ⑪ 合計(自動)')
-F['v-submit'] = fig('pc-entries', 'fig-v-submit', (1000, 440, 1300, 530), [dict(rect='submit', n=12)], '右下の ⑫ 登録する')
+F['v-head'] = fig('pc-entries', 'fig-v-head', (60, 175, 890, R('pc-entries', 'receipt')[1] + 40), [dict(rect='date', n=1), dict(rect='segType', n=2), dict(rect='segPay', n=3), dict(rect='acct', n=4), dict(rect='receipt', n=6)], '伝票を登録(左側)。① 日付 ② 種別(お金の向き) ③ どこから払った? ④ 支払った口座 ⑥ 領収書 あり')
+F['v-desc'] = fig('pc-entries', 'fig-v-desc', (880, R('pc-entries', 'desc')[1] - 30, 1300, R('pc-entries', 'desc')[1] + 46), [dict(rect='desc', n=5)], '(右側)⑤ 摘要(相手先・用件)')
+F['v-lines'] = fig('pc-entries', 'fig-v-lines', (60, R('pc-entries', 'lineFund')[1] - 36, 830, R('pc-entries', 'addLine')[1] + 36), [dict(rect='lineFund', n=7), dict(rect='lineAcc', n=8), dict(rect='lineAmt', n=9), dict(rect='addLine', n=10), dict(rect=(79, R('pc-entries', 'addLine')[1] - 34, 740, 29), n=11, pad=2)], '明細行。⑦ 会計区分 ⑧ 科目を選ぶ ⑨ 金額 ⑩ ＋ 行を追加(科目が複数のとき) ⑪ 合計(自動)')
+F['v-submit'] = fig('pc-entries', 'fig-v-submit', (1000, R('pc-entries', 'submit')[1] - 40, 1300, R('pc-entries', 'submit')[1] + 48), [dict(rect='submit', n=12)], '右下の ⑫ 登録する')
 F['v-transfer-l'] = fig('pc-entries-transfer', 'fig-v-transfer-l', (180, 175, 720, 245), [dict(rect='segTransfer', n=1), dict(rect='amount', n=2)], '振替のとき。① 振替 ② 金額(円)')
 F['v-transfer-r'] = fig('pc-entries-transfer', 'fig-v-transfer-r', (790, 175, 1300, 245), [dict(rect='from', n=3), dict(rect='to', n=4)], '③ 出金する口座 ④ 入金する口座(支払手段の欄は出ない)')
 F['v-income'] = fig('pc-entries-income', 'fig-v-income', (270, 175, 890, 245), [dict(rect='segIncome', n=1), dict(rect='payBank', n=2), dict(rect='acct', n=3)], '収入のとき。① 収入 ② どこに入った? は「通帳・現金に入金」だけ ③ 入金した口座')
-F['v-list-l'] = fig('pc-entries', 'fig-v-list-l', (380, 555, 920, 605), [dict(rect='month', n=1), dict(rect='typeFilter', n=2), dict(rect='accFilter', n=3)], '伝票一覧の絞り込み。① すべての月 ② すべての種別 ③ すべての科目')
-F['v-list-r'] = fig('pc-entries', 'fig-v-list-r', (900, 555, 1300, 705), [dict(rect='search', n=4), dict(rect='csv', n=5), dict(rect='edit1', n=6)], '④ 検索 ⑤ CSV書き出し(行単位) ⑥ 編集(行の右端)')
+F['v-list-l'] = fig('pc-entries', 'fig-v-list-l', (380, R('pc-entries', 'month')[1] - 12, 920, R('pc-entries', 'month')[1] + 45), [dict(rect='month', n=1), dict(rect='typeFilter', n=2), dict(rect='accFilter', n=3)], '伝票一覧の絞り込み。① すべての月 ② すべての種別(「立替(未精算のみ)」もここ) ③ すべての科目')
+F['v-list-r'] = fig('pc-entries', 'fig-v-list-r', (900, R('pc-entries', 'month')[1] - 12, 1300, R('pc-entries', 'edit1')[1] + 40), [dict(rect='search', n=4), dict(rect='csv', n=5), dict(rect='edit1', n=6)], '④ 検索 ⑤ CSV書き出し(行単位) ⑥ 編集(行の右端)')
 F['v-edit-head'] = fig('pc-entries-edit', 'fig-v-edit-head', (60, 125, 500, 165), [dict(rect='head', n=1)], '編集のとき、見出しが ① 伝票の編集 V-xxxx に変わる')
 F['v-edit-btn'] = fig('pc-entries-edit', 'fig-v-edit-cancel', (1000, 125, 1300, 172), [dict(rect='cancel', n=2)], '右上に ② 編集をやめる') + fig('pc-entries-edit', 'fig-v-edit-save', (1000, 505, 1300, 570), [dict(rect=(1163, 524, 50, 34), n=3), dict(rect='save', n=4)], '右下に ③ 削除 ④ 保存(新規のときの「登録する」の代わり)')
 # ⑤ 立替
-F['adv-in'] = fig('pc-entries-advance', 'fig-adv-in', (480, 175, 1300, 245), [dict(rect='payAdv', n=1), dict(rect='person', n=2), dict(rect='status', n=3)], '立替の登録。① 会員の立替 ② 立替者(名簿から選ぶか入力) ③ 精算状況 は「未精算」のまま')
+F['adv-in'] = fig('pc-entries-advance', 'fig-adv-in', (470, 175, 1300, 245), [dict(rect='payAdv', n=1), dict(rect='person', n=2), dict(rect='segSettle', n=3)], '立替の登録。① 会員の立替 ② 立替者(名簿から選ぶか入力) ③ 精算 は「未精算」のまま')
+F['adv-checks'] = fig('pc-entries-advance', 'fig-adv-checks', (60, 235, 760, 312), [dict(rect='formChk', n=4), dict(rect='approveChk', n=5)], '同じフォームの「精算書・承認」。④ 精算書を作成した ⑤ 承認を受けた(役職ごと)。保存すると 1 伝票分の精算書が自動で作られる(No は自動)')
+F['adv-settled-r'] = fig('pc-entries-settled', 'fig-adv-settled-r', (880, 175, 1300, 262), [dict(rect='settled', n=1), dict(rect='date', n=2)], '返したら ① 精算済 → ② 精算日')
+F['adv-settled-l'] = fig('pc-entries-settled', 'fig-adv-settled-l', (60, 255, 720, 412), [dict(rect='bank', n=3), dict(rect='formChk', n=4), dict(rect='approveChk', n=5), dict(rect=(79, 388, 620, 18), n=6, pad=2)], '③ 精算口座 ④⑤ チェック ⑥ 承認が未チェックなら理由が出る(保存はできる)')
+F['v-sub'] = fig('pc-entries', 'fig-v-sub', (60, R('pc-entries', 'settledRow')[1] - 8, 900, R('pc-entries', 'subRow')[1] + 36), [dict(rect=(79, R('pc-entries', 'settledRow')[1], 800, 35), n=1, pad=2), dict(rect=(79, R('pc-entries', 'subRow')[1], 800, 28), n=2, pad=2)], '一覧。① 精算済の立替伝票 ② その下の「↳ 精算 日付 口座 金額」(自動で作られた出金伝票)')
+F['paste'] = fig('pc-settings', 'fig-paste', (60, R('pc-settings', 'pasteSummary')[1] - 10, 900, R('pc-settings', 'pasteBtn')[1] + 45), [dict(rect='pasteSummary', n=1, pad=2), dict(rect='pasteArea', n=2), dict(rect='pasteBtn', n=3)], '「設定」→ データ。① 帳簿データ(JSON)を貼り付けて取り込む を開く ② 貼り付け欄 ③ 取り込む(置き換え)')
 F['adv-people'] = fig('pc-advance', 'fig-adv-people', (60, 125, 700, 300), [dict(rect='head', n=1), dict(rect=(79, 210, 600, 42), n=2, pad=2)], '立替タブ 上段。① 未精算の立替(人別) ② 人の行(▶ で明細)')
 F['adv-make'] = fig('pc-advance', 'fig-adv-make', (950, 125, 1300, 300), [dict(rect='recordLink', n=3), dict(rect='make1', n=4)], '③ 立替を記録する(日々の記録)へ ④ 精算書を作る')
 F['adv-make-modal'] = modal_fig('pc-advance-make-modal', 'fig-adv-make-modal', [dict(rect=(218, 416, 924, 110), n=1, pad=3), dict(rect='ok', n=2)], '「立替精算書を作る」。① 含める明細にチェック(ふつうは全部) ② 精算書を作成')
-F['adv-settle'] = fig('pc-advance', 'fig-adv-settle', (660, 400, 1300, 560), [dict(rect='pendingApproval', n=1), dict(rect='status', n=2), dict(rect='printBtn', n=3), dict(rect='record', n=4), dict(rect='reason', n=5), dict(rect='del', n=6)], '立替精算書の行。① 承認欄(琥珀色=未承認。チェックで承認日が入る) ② 状態 ③ 印刷 ④ 精算を記録(灰色のとき ⑤ に理由) ⑥ 削除(精算前の精算書を取り消す)')
+F['adv-settle'] = fig('pc-advance', 'fig-adv-settle', (660, R('pc-advance', 'pendingRow')[1] - 10, 1300, R('pc-advance', 'settledRow')[1] + R('pc-advance', 'settledRow')[3]), [dict(rect='pendingApproval', n=1), dict(rect='status', n=2), dict(rect='printBtn', n=3), dict(rect='record', n=4), dict(rect='reason', n=5), dict(rect='del', n=6)], '立替精算書の行。① 承認欄(琥珀色=未承認。チェックで承認日が入る) ② 状態 ③ 印刷 ④ 精算を記録(灰色のとき ⑤ に理由) ⑥ 削除(精算前の精算書を取り消す)')
 F['adv-record-modal'] = modal_fig('pc-advance-record-modal', 'fig-adv-record-modal', [dict(rect='date', n=1), dict(rect='bank', n=2), dict(rect='ok', n=3)], '「精算を記録」。① 精算日 ② 支払った口座(現金(手許金)でもよい) ③ 精算を記録する')
-F['adv-undo'] = fig('pc-advance', 'fig-adv-undo', (880, 560, 1300, 700), [dict(rect='undo', n=1)], '精算済の行。① 精算を取り消す(自動で作られた出金伝票も消える)')
+F['adv-undo'] = fig('pc-advance', 'fig-adv-undo', (880, R('pc-advance', 'settledRow')[1], 1300, R('pc-advance', 'settledRow')[1] + R('pc-advance', 'settledRow')[3]), [dict(rect='undo', n=1)], '精算済の行。① 精算を取り消す(自動で作られた出金伝票も消える)')
 # ⑥ 照合
 F['recon-btn'] = fig('pc-bank', 'fig-recon-btn', (580, 200, 1300, 310), [dict(rect='last1', n=1, pad=2), dict(rect='recon1', n=2)], '口座の一覧。① 最終照合(35 日を超えると琥珀色の「N 日経過」) ② 照合')
 F['recon-panel'] = fig('pc-bank-reconcile', 'fig-recon-panel', (920, 585, 1300, 1060), [dict(rect='date', n=1), dict(rect='amount', n=2), dict(rect=(1117, R('pc-bank-reconcile', 'panel')[1] + 160, 120, 48), n=3), dict(rect='photo', n=4), dict(rect='memo', n=5), dict(rect='saveRec', n=6)], '残高照合 のパネル。① 照合日 ② 通帳・アプリ上の残高 ③ 差額(自動) ④ 写真(ボタン名はブラウザにより異なる) ⑤ メモ ⑥ 照合結果を保存')
@@ -135,7 +140,7 @@ F['rep-ok'] = fig('pc-report', 'fig-rep-ok', (1000, 334, 1300, 380), [dict(rect=
 F['print-l'] = fig('pc-print', 'fig-print-l', (60, 200, 720, 300), [dict(rect='docSel', n=1), dict(rect='paper', n=2), dict(rect='orient', n=3)], '帳票印刷。① 帳票 ② 用紙 A4/B4 ③ 向き 縦/横')
 F['print-r'] = fig('pc-print', 'fig-print-r', (1000, 125, 1300, 300), [dict(rect='printBtn', n=4), dict(rect='sign', n=5)], '④ 印刷 / PDF保存 ⑤ 署名欄(総会・監査用はチェック)')
 F['print-modal'] = modal_fig('pc-print-modal', 'fig-print-modal', [dict(rect='chk', n=1), dict(rect='ok', n=2)], '初回だけ出る「印刷 / PDF 保存のしかた」。① 次回から表示しない ② 印刷画面を開く')
-F['newyear'] = fig('pc-settings', 'fig-newyear', (60, 885, 760, 1020), [dict(rect='newYear', n=1)], '「設定」→ 年度繰越。① 新年度の帳簿を作る')
+F['newyear'] = fig('pc-settings', 'fig-newyear', (60, R('pc-settings', 'newYearHead')[1] - 20, 760, R('pc-settings', 'newYear')[1] + 50), [dict(rect='newYear', n=1)], '「設定」→ 年度繰越。① 新年度の帳簿を作る')
 # ⑧ 困ったとき
 F['inc-badge'] = fig('pc-incomplete', 'fig-inc-badge', (700, 0, 1360, 55), [dict(rect='badge', n=1)], '画面上部の赤いバッジ ① 直す必要がある伝票 n 件(押すと一覧)')
 F['inc-warn'] = fig('pc-incomplete', 'fig-inc-warn', (60, 520, 672, 600), [dict(rect='warnBtn', n=2)], 'ホームの警告一覧にも出る。② 一覧を見る')
@@ -144,9 +149,9 @@ F['inc-fix'] = fig('pc-incomplete-fix', 'fig-inc-fix', (60, 125, 760, 205), [dic
 F['inc-select'] = fig('pc-incomplete-fix', 'fig-inc-select', (340, 440, 860, 480), [dict(rect='invalid', n=5)], '⑤ 赤枠の「科目を選ぶ」で科目を選び直す')
 F['inc-save'] = fig('pc-incomplete-fix', 'fig-inc-save', (1000, 540, 1300, 595), [dict(rect='save', n=6)], '⑥ 保存')
 F['delete-modal'] = modal_fig('pc-delete-modal', 'fig-delete-modal', [dict(rect='disable', n=1), dict(rect='del', n=2), dict(rect='cancel', n=3)], '使っている科目を消そうとしたとき。① 無効にする(推奨) ② 削除する ③ やめる')
-F['danger'] = fig('pc-settings', 'fig-danger', (60, 1210, 760, 1335), [dict(rect='dangerHead', n=1), dict(rect='clear', n=2)], '「設定」→ ① 危険な操作 ② 全消去…')
+F['danger'] = fig('pc-settings', 'fig-danger', (60, R('pc-settings', 'dangerHead')[1] - 15, 760, R('pc-settings', 'clear')[1] + 48), [dict(rect='dangerHead', n=1), dict(rect='clear', n=2)], '「設定」→ ① 危険な操作 ② 全消去…')
 F['reset-modal'] = modal_fig('pc-reset-modal', 'fig-reset-modal', [dict(rect='input', n=3), dict(rect='ok', n=4)], '③ 「消去」と入力 ④ 全消去する。直後のバナーの「元に戻す」で 1 回だけ戻せる')
-F['password'] = fig('pc-settings', 'fig-password', (60, 690, 760, 850), [dict(rect=(79, 761, 660, 39), n=1, pad=2), dict(rect='pwBtn', n=2)], '帳簿パスワード。① 忘れると二度と開けない注意 ② パスワードを設定')
+F['password'] = fig('pc-settings', 'fig-password', (60, R('pc-settings', 'pwHead')[1] + 28, 760, R('pc-settings', 'pwBtn')[1] + 48), [dict(rect=(79, R('pc-settings', 'pwNote')[1], 660, 39), n=1, pad=2), dict(rect='pwBtn', n=2)], '帳簿パスワード。① 忘れると二度と開けない注意 ② パスワードを設定')
 
 PREP = 'クラウド版(Google スプレッドシートで動作)は<b>準備中</b>です。公開時は正規の配布元(<a href="https://pta-daredemo-kaikei.github.io/pta-kaikei/">https://pta-daredemo-kaikei.github.io/pta-kaikei/</a>)でお知らせします。それ以外の場所で配られているテンプレートは使わないでください。'
 # ---------- 本文 ----------
@@ -173,6 +178,7 @@ ch('ch0', '0', 'まず知っておくこと: 帳簿はどこに保存される�
         ['本保存', ui('帳簿を保存') + ' で .json', '自動保存が本保存。' + ui('控えをダウンロード') + ' で手元の控え(.json)'],
         ['前の状態に戻す', '保存しておいた .json を ' + ui('帳簿を開く'), ui('スナップショット') + '(設定の一覧から「この時点に戻す」)、またはスプレッドシートの「変更履歴」'],
         ['見られる人', 'ファイルを持っている人', 'スプレッドシートを共有された Google アカウントだけ'],
+        ['開き方', '<code>pta-kaikei.html</code> をダブルクリック', 'PC: シートのメニュー「PTA会計帳簿」→ ' + ui('アプリを開く(このシート内)') + '。スマホ: ウェブアプリの URL(個人の Gmail では承認が「ブロック」されることがある → ⑧章)'],
     ])
     + '<h3>起動したときに出る「下書きの復元」</h3>'
     + f'<p>前回の作業内容がブラウザに残っていると、開いたときに「下書きの復元」が出ます。ふだんは {ui("復元する")}。{ui("空の帳簿で始める")} を押すと下書きは退避(バックアップ)されますが、<b>画面は空になる</b>ので注意してください。</p>'
@@ -261,25 +267,30 @@ ch('ch4', '④', '日々の記録(伝票)', '日々の記録', '',
     + F['v-list-l'] + F['v-list-r'] + F['v-edit-head'] + F['v-edit-btn']
     + check(['「伝票一覧」の一番上に、今の伝票(V-0001 のような番号付き)が出た。', f'{ui("口座")} タブで、その口座の「残高」が通帳どおりに減った(増えた)。', '「ホーム」の「直近の記録」にも出ている。'])
     + note('<b>特別会計(積立金)のお金:</b> 明細行の ' + ui('会計区分') + ' で選びます。一般会計から積立金へお金を移すときは、伝票を 2 枚にします: 一般会計の支出「積立金繰出」(出金する通帳)と、特別会計の収入「積立金」(入金する通帳。定期預金など)。通帳どうしの移動なら、その 2 枚の代わりに ' + ui('振替') + ' 1 枚にはしません(予算の「積立金繰出」に実績が載らなくなるため)。')
-    + note('<b>コツ:</b> 一覧は ' + ui('すべての月') + ' で月に絞れ、検索欄に摘要・科目・立替者・金額・伝票No を入れて探せます。' + ui('CSV書き出し(行単位)') + ' で表計算ソフト用のファイルにもできます。')
+    + note('<b>コツ:</b> 一覧は ' + ui('すべての月') + ' で月に絞れ、検索欄に摘要・科目・立替者・金額・伝票No を入れて探せます。種別の ' + ui('立替(未精算のみ)') + ' で返していない立替だけを出せます。精算済の立替は下に「↳ 精算」行(自動の出金伝票)が付きます(⑤章)。' + ui('CSV書き出し(行単位)') + ' で表計算ソフト用のファイルにもできます。')
 )
 
 ch('ch5', '⑤', '立替と精算書', '立替・精算', illust('illust-advance', '買い物袋とレシートを差し出す人と、書類にチェックを入れて封筒を渡す人'),
-    todo([f'会員が自分のお金で払った支出を、{ui("会員の立替")} で登録する(④と同じ)。', f'{ui("立替")} タブで、その人の {ui("精算書を作る")}。', f'承認欄にチェック → {ui("精算を記録")}。口座からその人への出金が自動で 1 枚できる。'])
-    + words([('立替(たてかえ)', '会員が自分の財布で先に払い、あとで PTA から返してもらうこと'), ('精算書', '誰にいくら返すかをまとめた書類(立替金請求書・受領書として印刷できる)'), ('承認欄', '会計・会長などが「確認した」のチェック。全部付くと精算できる')])
-    + '<h3>画面のどこを押すか</h3>'
+    todo([f'会員が自分のお金で払った支出を、{ui("会員の立替")} で登録する(④と同じ。精算は「未精算」のまま)。', f'本人に返したら、その伝票を {ui("編集")} で開き {ui("精算")} を {ui("精算済")} に → 精算日・精算口座 → {ui("保存")}。出金伝票と精算書は自動。', f'何件かまとめて返す・請求書を印刷するときは {ui("立替")} タブ。'])
+    + words([('立替(たてかえ)', '会員が自分の財布で先に払い、あとで PTA から返してもらうこと'), ('精算', '本人に返すこと。1 伝票ずつなら伝票フォームの「精算」で、まとめてなら「立替」タブで'), ('精算書', '誰にいくら返すかをまとめた書類(立替金請求書・受領書として印刷できる)。1 伝票=1 精算書は自動、まとめ精算書は「立替」タブで作る'), ('承認', '会計・会長などが「確認した」のチェック')])
+    + '<h3>1 伝票ずつ精算する(ふだんはこちら)</h3>'
     + steps([
-        f'登録時: {ui("どこから払った?")} を {ui("会員の立替")} にすると {ui("立替者")} 欄が出ます(例: 立替者A)。{ui("科目マスター")} の下の「立替者名簿」に {ui("＋ 立替者を追加")} しておくと選ぶだけで済みます。' + F['adv-in'],
+        f'登録時: {ui("どこから払った?")} を {ui("会員の立替")} にすると {ui("立替者")} 欄と {ui("精算")} の切替が出ます(例: 立替者A)。まだ返していなければ {ui("未精算")} のまま {ui("登録する")}。{ui("科目マスター")} の下の「立替者名簿」に {ui("＋ 立替者を追加")} しておくと選ぶだけで済みます。' + F['adv-in'],
+        f'同じフォームの「精算書・承認」: 請求書を印刷して承認をもらった段階で {ui("精算書を作成した")} と「承認を受けた(○○)」にチェック。チェックを付けて保存すると、この伝票 1 枚の精算書が自動で作られます(No は自動)。' + F['adv-checks'],
+        f'本人に返したら: 一覧の {ui("編集")} で伝票を開き、{ui("精算")} を {ui("精算済")} に。{ui("精算日")} と {ui("精算口座")}(通帳か 現金(手許金))を入れて {ui("保存")}。「日々の記録」に出金伝票が自動で 1 枚作られ、口座の残高が減ります。承認が未チェックでも保存はできます(「「会計」と「会長」の承認が未チェックです(保存はできます)」と出ます)。' + F['adv-settled-r'] + F['adv-settled-l'],
+        f'一覧では、精算済の立替伝票の下に「↳ 精算 日付 口座 金額」の行(出金伝票)が付きます。間違えたら伝票を開いて {ui("未精算")} に戻して {ui("保存")} → 出金伝票は消えます(精算書は承認待ちで残ります)。' + F['v-sub'],
+    ])
+    + '<h3>まとめて精算する・印刷する(「立替」タブ)</h3>'
+    + steps([
         f'{ui("立替")} タブ上段「未精算の立替(人別)」に、人ごとの件数と金額が並びます。行の右端 {ui("精算書を作る")}。' + F['adv-people'] + F['adv-make'],
         f'「立替精算書を作る」で、今回まとめて返す明細にチェック(最初は全部チェック済み)→ {ui("精算書を作成")}。' + F['adv-make-modal'],
-        f'下段「立替精算書」に新しい No.(例: No.2026-002)が増えます。「承認」の枠の {ui("会計")} {ui("会長")} にチェック(チェックした日が承認日になります)。未承認の枠は琥珀色です。' + F['adv-settle'],
-        f'{ui("印刷")} で立替金請求書・受領書が A4 1 枚で出ます。',
+        f'下段「立替精算書」に新しい No.(例: No.2026-002)が増えます。「承認」の枠の {ui("会計")} {ui("会長")} にチェック(チェックした日が承認日になります)。未承認の枠は琥珀色です。{ui("印刷")} で立替金請求書・受領書が A4 1 枚で出ます(1 伝票の精算書もここで印刷できます)。' + F['adv-settle'],
         f'全部チェックが付くと {ui("精算を記録")} が押せるようになります(灰色のときは下に「「会長」の承認が未チェックです」のように理由が出ます)。押して {ui("精算日")} と {ui("支払った口座")} を選び {ui("精算を記録する")}。' + F['adv-record-modal'],
-        f'「日々の記録」に「立替精算 立替者A(No.…)」という出金伝票が自動で作られ、立替は「精算済」になります。<b>自分で出金伝票を入れないでください(二重になります)。</b>',
+        f'「日々の記録」に「立替精算 立替者A(No.…)」という出金伝票が自動で作られ、立替は「精算済」になります。<b>自分で出金伝票を入れないでください(二重になります)。</b>出金伝票を開いてもメモ以外は変えられません(金額・口座・精算日は元の立替伝票の「精算」か「立替」タブで)。',
     ])
-    + check([f'{ui("立替")} タブの「未精算の立替(人別)」からその人が消えた(金額が減った)。', '「ホーム」の「未精算の立替」カードの金額が減った。', f'{ui("口座")} の明細に「立替精算 …」の出金が 1 行増え、通帳の振込額と同じ。'])
-    + note('<b>コツ:</b> 印刷した請求書・受領書を本人に渡してサインをもらい、領収書を貼って保管すると監査のときに楽です。現金で返したときは「支払った口座」に ' + ui('現金(手許金)') + ' を選びます。')
-    + note('<b>直したいとき:</b> 精算書に入れた伝票は日付・金額が直せなくなります(鍵がかかる)。精算前の精算書なら ' + ui('削除') + '(立替は未精算に戻る)、精算後なら ' + ui('精算を取り消す') + '(自動の出金伝票も消える)→ 伝票を直す → もう一度精算。' + F['adv-undo'], 'warn')
+    + check([f'{ui("立替")} タブの「未精算の立替(人別)」からその人が消えた(金額が減った)。', '「ホーム」の「未精算の立替」カードの金額が減った。', f'{ui("口座")} の明細に「立替精算 …」の出金が 1 行増え、通帳の振込額と同じ。{ui("日々の記録")} の種別を {ui("立替(未精算のみ)")} にして、残りが無いか見る。'])
+    + note('<b>コツ:</b> 印刷した請求書・受領書を本人に渡してサインをもらい、領収書を貼って保管すると監査のときに楽です。現金で返したときは精算口座に ' + ui('現金(手許金)') + ' を選びます。')
+    + note('<b>直したいとき:</b> まとめ精算書に入れた伝票は、日付・金額・精算を伝票側から変えられません(「立替タブで扱う」と出ます)。精算前の精算書なら ' + ui('削除') + '(立替は未精算に戻る)、精算後なら ' + ui('精算を取り消す') + '(自動の出金伝票も消える)→ 伝票を直す → もう一度精算。1 伝票の精算は、伝票を開いて ' + ui('未精算') + ' に戻すだけです。' + F['adv-undo'], 'warn')
 )
 
 ch('ch6', '⑥', '口座と銀行残高の照合', '口座の照合', '',
@@ -348,8 +359,11 @@ ch('ch8', '⑧', '困ったとき(直す必要がある伝票・保存と復元�
     + f'<li><b>下書きから復元したあとの最初の保存:</b> 下書きには通帳の写真が入っていないため、{ui("帳簿を保存")} を押すと確認が出ます。{ui("前回の帳簿ファイルから写真を戻す")} を選び、前回の .json を指定してください({ui("写真なしで保存する(非推奨)")} を選ぶと写真が失われます)。</li>'
     + f'<li><b>控え:</b> 月 1 回、{ui("名前を付けて保存")} で日付入りの名前にして USB メモリや学校の共有ドライブにも複製。</li>'
     + f'<li><b>同じ帳簿を 2 つのタブで開かない。</b> 開くと「別のタブ(またはウィンドウ)でこの帳簿が保存されました。このタブの自動保存は止めています。どちらを使いますか?」と出ます。ふつうは {ui("最新を読み込む(このタブの未保存分は消えます)")}。このタブの入力を残したいときだけ {ui("このタブの内容で続ける(別タブの変更は上書き)")}。</li>'
+    + f'<li><b>iPad などでファイル選択が使いにくいとき:</b> {ui("設定")} → データ → {ui("帳簿データ(JSON)を貼り付けて取り込む")} を開き、帳簿ファイル(.json)をメモ帳などで開いて全文をコピー → 貼り付け → {ui("取り込む(置き換え)")}。いま開いている帳簿は置き換えられます。</li>'
     + f'<li><b>クラウド版(準備中):</b> 公開後は {ui("設定")} の「スナップショット」の一覧から {ui("この時点に戻す")}。スプレッドシートの「ファイル」→「変更履歴」でも戻せます。公開時は正規の配布元でお知らせします。</li>'
+    + f'<li><b>クラウド版の開き方(準備中・2 通り):</b> PC はスプレッドシートのメニュー「PTA会計帳簿」→ {ui("アプリを開く(このシート内)")}(デプロイ不要。印刷は「帳票印刷」の {ui("新しいタブで帳票を開く")})。スマホ・全画面はウェブアプリの URL。個人の Gmail でウェブアプリを開くと Google が「このアプリはブロックされます」と止めることがあります → シート内で使うか、GAS_SETUP の付録(Google Cloud プロジェクトの紐付け)で対処します。</li>'
     + '</ul>'
+    + F['paste']
     + '<h3>全消去(本番を始める前にサンプルを消す)</h3>'
     + f'<p>{ui("設定")} → 「危険な操作」→ {ui("全消去…")} → 確認で「消去」と入力 → {ui("全消去する")}。消す前にブラウザ内へ退避され、直後のバナーの {ui("元に戻す")} で 1 回だけ戻せます。保存済みの帳簿ファイルは消えません。</p>'
     + F['danger'] + F['reset-modal']
@@ -537,7 +551,7 @@ page = f"""<!DOCTYPE html>
 <div class="wrap">
 <nav class="side">{nav}<div class="hint">図をクリックすると拡大します。印刷は Ctrl+P(A4・全章・目次付き)。Ctrl+F で全章から検索できます。</div></nav>
 <main>{toc}{''.join(secs)}
-<footer class="foot"><p>PTA会計帳簿 v1.4 操作説明書 v2.1.3 ／ 画面例・人名・数値はすべて架空です ／ 正規の配布元: <a href="https://pta-daredemo-kaikei.github.io/pta-kaikei/">https://pta-daredemo-kaikei.github.io/pta-kaikei/</a>(ここ以外から入手したものは使わないでください)</p><p>挿絵(第①・⑤章)は生成AI(Google Gemini)で作成しました。</p><p><b>免責(要約)</b>: 本ソフトウェアは現状有姿で提供され、動作・計算結果・帳票の正確性を保証しません。会計監査や専門家による確認の代わりにはなりません。作者は、故意または重大な過失による場合を除き、利用により生じた損害について責任を負いません。改変版・正規配布元以外から入手したものについては一切責任を負いません。 MIT License — Copyright (c) 2026 PTA Kaikei Project</p><p>Google、Google ドライブ、Google スプレッドシート、Google Apps Script は Google LLC の商標です。本ソフトウェアは Google LLC が提供・承認・後援するものではありません。</p></footer>
+<footer class="foot"><p>PTA会計帳簿 v1.4 操作説明書 v2.2 ／ 画面例・人名・数値はすべて架空です ／ 正規の配布元: <a href="https://pta-daredemo-kaikei.github.io/pta-kaikei/">https://pta-daredemo-kaikei.github.io/pta-kaikei/</a>(ここ以外から入手したものは使わないでください)</p><p>挿絵(第①・⑤章)は生成AI(Google Gemini)で作成しました。</p><p><b>免責(要約)</b>: 本ソフトウェアは現状有姿で提供され、動作・計算結果・帳票の正確性を保証しません。会計監査や専門家による確認の代わりにはなりません。作者は、故意または重大な過失による場合を除き、利用により生じた損害について責任を負いません。改変版・正規配布元以外から入手したものについては一切責任を負いません。 MIT License — Copyright (c) 2026 PTA Kaikei Project</p><p>Google、Google ドライブ、Google スプレッドシート、Google Apps Script は Google LLC の商標です。本ソフトウェアは Google LLC が提供・承認・後援するものではありません。</p></footer>
 </main></div>
 <script>{JS}</script>
 </body></html>
