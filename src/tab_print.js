@@ -18,7 +18,9 @@ var TabPrint = (function () {
 
     const upd = (k, v) => { opt[k] = v; if (k === 'paper' || k === 'orient') { d.settings[k] = v; Store.commit({ silent: true }); } App.refresh(); };
     const controls = el('div.panel', [
-      el('div.panel-head', [el('h2', '帳票印刷'), el('button.btn.primary', { type: 'button', onClick: doPrint }, '印刷 / PDF保存')]),
+      el('div.panel-head', [el('h2', '帳票印刷'), Store.inDialog()
+        ? el('button.btn.primary', { type: 'button', onClick: openPrintTab, title: 'シート内のダイアログからは直接印刷できないため、帳票だけを新しいタブで開きます' }, '新しいタブで帳票を開く')
+        : el('button.btn.primary', { type: 'button', onClick: doPrint }, '印刷 / PDF保存')]),
       el('div.form-grid', [
         field('帳票', select(Object.keys(DOCS).map(k => ({ value: k, label: DOCS[k] })), opt.doc, { onChange: e => upd('doc', e.target.value) })),
         opt.doc === 'report' && Calc.incompleteItems(d).length ? el('div.note.error', { style: { gridColumn: '1 / -1' } }, '不完全な伝票が ' + Calc.incompleteItems(d).length + ' 件あります。決算報告書には「未分類」として含まれます(印刷はできます)。ホームの警告一覧から修正してください。') : null,
@@ -33,7 +35,9 @@ var TabPrint = (function () {
           el('label.check', [el('input', { type: 'checkbox', checked: opt.details, onChange: e => upd('details', e.target.checked) }), '内訳行を表示'])
         ])
       ]),
-      el('p.muted', { style: { marginTop: '8px', fontSize: '12.5px' } }, '印刷ダイアログで「PDFに保存」を選ぶと PDF になります。用紙サイズは印刷ダイアログ側でも同じものを選んでください。')
+      el('p.muted', { style: { marginTop: '8px', fontSize: '12.5px' } }, Store.inDialog()
+        ? '帳票が新しいタブで開きます。そのタブで Ctrl+P(Mac は ⌘P)または右上の「印刷 / PDF保存」を押し、「PDFに保存」を選ぶと PDF になります。'
+        : '印刷ダイアログで「PDFに保存」を選ぶと PDF になります。用紙サイズは印刷ダイアログ側でも同じものを選んでください。')
     ]);
     main.appendChild(controls);
 
@@ -65,6 +69,35 @@ var TabPrint = (function () {
       ]),
       buttons: [{ label: 'やめる' }, { label: '印刷画面を開く', primary: true, onClick: () => { if (chk.checked) { try { localStorage.setItem('pta-kaikei:hint:print', '1'); } catch (e) { /* noop */ } } setTimeout(() => window.print(), 150); } }]
     });
+  }
+
+  // シート内ダイアログ: window.print() はダイアログ(小さな iframe)を印刷してしまうため、帳票だけの HTML を Blob にして新しいタブで開く
+  function buildStandaloneHtml() {
+    setPageSize();
+    const root = document.getElementById('print-root');
+    const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
+    const esc = (s) => String(s).replace(/<\/(script|style)/gi, '&lt;/$1');
+    return '<!DOCTYPE html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">' +
+      '<title>' + esc(DOCS[opt.doc] || '帳票') + ' — PTA会計帳簿</title><style>' + css + '</style>' +
+      '<style>body{margin:0;background:#E5E7EB}.print-root{display:block}.print-root .print-preview-wrap{border-radius:0}' +
+      '.ptab{position:sticky;top:0;display:flex;gap:10px;align-items:center;padding:8px 16px;background:#fff;border-bottom:1px solid #ddd;font:13.5px system-ui,sans-serif}' +
+      '.ptab button{font:inherit;padding:6px 14px;border:1px solid #1E40AF;border-radius:6px;background:#1E40AF;color:#fff;cursor:pointer}' +
+      '@media print{.ptab{display:none}}</style></head><body>' +
+      '<div class="ptab"><button type="button" onclick="window.print()">印刷 / PDF保存</button><span>印刷画面で送信先に「PDF に保存」を選ぶと PDF になります。用紙は ' + esc(opt.paper) + ' ' + (opt.orient === 'portrait' ? '縦' : '横') + '</span></div>' +
+      '<div class="print-root">' + root.innerHTML + '</div></body></html>';
+  }
+  function openPrintTab() {
+    const html = buildStandaloneHtml();
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    const w = window.open(url, '_blank', 'noopener');
+    if (!w) {
+      UI.modal({
+        title: '帳票を新しいタブで開く',
+        body: el('div', [el('p', 'ブラウザがポップアップを止めたようです。下のリンクを押すと帳票が新しいタブで開きます。'), el('p', el('a', { href: url, target: '_blank', rel: 'noopener', style: { fontSize: '16px' } }, DOCS[opt.doc] + ' を開く'))]),
+        buttons: [{ label: '閉じる', primary: true }]
+      });
+    }
   }
 
   // ---------- 共通 ----------
@@ -304,5 +337,5 @@ var TabPrint = (function () {
     return [];
   }
 
-  return { id: 'print', title: '帳票印刷', render, buildDoc, opt };
+  return { id: 'print', title: '帳票印刷', render, buildDoc, opt, buildStandaloneHtml };
 })();

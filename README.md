@@ -94,7 +94,7 @@ PTA も個人情報取扱事業者として、会員・児童・役員の個人�
 正規の配布元 https://pta-daredemo-kaikei.github.io/pta-kaikei/ からダウンロードした `pta-kaikei.html` は、次の値と照合できます(`python3 build.py` が自動で更新します)。
 <!--HASHES:start-->
 - 版: 1.4.0(ビルド日 2026-12-09)
-- `pta-kaikei.html` の SHA-256: `9bffbc630d781cae9c4c30b5439b59cd60a1419705582e48dac35efcb65e9a31`
+- `pta-kaikei.html` の SHA-256: `14d605b11f8c0f4bc8a5a792ce962975719c7c91b1ba3f9a123c769f866e1561`
 - 全ファイル分は配布物の `dist/SHA256SUMS.txt` にあります。
 <!--HASHES:end-->
 

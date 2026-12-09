@@ -307,6 +307,7 @@
     window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); doSave(false); } });
 
     renderHeader(); App.renderTabs();
+    if (Store.inDialog()) showBanner('dialog', 'スプレッドシートの中で開いています(PC 向け)。スマホや全画面で使うには、ウェブアプリ(「拡張機能」→「Apps Script」→「デプロイ」)を設定してください。手順はシート「はじめに」/ 配布元の GAS_SETUP。印刷は「帳票印刷」の「新しいタブで帳票を開く」から。', [{ label: '閉じる', onClick: () => hideBanner('dialog') }], 'info');
     let restored = false;
     if (Store.isGas()) {
       renderGasHeader();

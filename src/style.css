@@ -65,6 +65,7 @@ small, .muted { color: var(--ink-3); }
 .banner-root { position: sticky; top: 50px; z-index: 19; }
 .banner { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 20px; background: var(--warn-soft); color: #78350F; border-bottom: 1px solid #FCD34D; font-size: 13.5px; }
 .banner.error { background: var(--danger-soft); color: #7F1D1D; border-bottom-color: #FCA5A5; }
+.banner.info { background: #EFF6FF; color: #1E3A8A; border-bottom-color: #BFDBFE; }
 .banner .banner-msg { flex: 1; min-width: 240px; }
 .banner .banner-actions { display: flex; gap: 8px; }
 input.amount.invalid { border-color: var(--danger); background: var(--danger-soft); }

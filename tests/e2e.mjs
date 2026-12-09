@@ -428,6 +428,20 @@ await step('UI/UX ⑥⑦⑧⑩: はじめてガイド / 全消去は「消去」
   await page.click('button:has-text("印刷 / PDF保存")'); await page.waitForTimeout(300);
   assert.equal(await page.locator('.modal-back.show').count(), 0, '次回から表示しない');
   assert.equal(await state(() => window.__printed), 2);
+  // シート内ダイアログ(PTA_DIALOG)では印刷ボタンが「新しいタブで帳票を開く」になり、Blob URL を window.open する
+  await state(() => { window.PTA_DIALOG = true; window.__opened = []; window.__blobs = []; window.open = (u) => { window.__opened.push(u); return {}; }; const orig = URL.createObjectURL.bind(URL); URL.createObjectURL = (bl) => { window.__blobs.push(bl); return orig(bl); }; });
+  await tab('ホーム'); await tab('帳票印刷');
+  assert.equal(await page.locator('button:has-text("印刷 / PDF保存")').count(), 0, 'ダイアログ内では直接印刷ボタンを出さない');
+  await page.click('button:has-text("新しいタブで帳票を開く")'); await page.waitForTimeout(300);
+  const opened = await state(() => window.__opened);
+  assert.equal(opened.length, 1); assert.ok(/^blob:/.test(opened[0]), 'Blob URL: ' + opened[0]);
+  assert.equal(await state(() => window.__printed), 2, 'window.print は呼ばない');
+  const standalone = await state(() => window.__blobs[0].text());   // fetch(blob:) は CSP connect-src 'none' で塞がれるので Blob から直接読む
+  assert.ok(/<!DOCTYPE html>/.test(standalone) && /決算報告書/.test(standalone) && /class="print-root"/.test(standalone) && /@page \{ size: A4 portrait/.test(standalone), '帳票だけの HTML(@page 付き)');
+  assert.ok(!/id="app"/.test(standalone), 'アプリ本体は含めない');
+  await state(() => { window.PTA_DIALOG = false; });
+  await tab('ホーム'); await tab('帳票印刷');
+  assert.equal(await page.locator('button:has-text("印刷 / PDF保存")').count(), 1);
   // 全消去
   await tab('設定');
   assert.ok(await page.isVisible('.danger-zone button:has-text("全消去")'));

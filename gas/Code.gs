@@ -25,10 +25,19 @@ function doGet(e) {
 function onOpen() {
   try {
     SpreadsheetApp.getUi().createMenu('PTA会計帳簿')
+      .addItem('アプリを開く(このシート内)', 'showAppDialog_')
       .addItem('アプリを開く(新しいタブ)', 'showAppLink_')
       .addItem('はじめに(セットアップ手順)', 'showSetup_')
       .addToUi();
   } catch (err) { /* 権限なしで開かれた場合など */ }
+}
+// シート内ダイアログ経路(デプロイ不要)。個人 Gmail ではウェブアプリの承認が「ブロック」されることがあるため、その保険。
+// Index.html に PTA_DIALOG フラグを差し込み、アプリ側で印刷の方式(新しいタブで帳票を開く)と案内を切り替える。
+function showAppDialog_() {
+  var html = HtmlService.createHtmlOutputFromFile('Index').getContent();
+  html = html.replace('<head>', '<head><script>window.PTA_DIALOG=true;</script>');
+  var out = HtmlService.createHtmlOutput(html).setWidth(1280).setHeight(820);
+  SpreadsheetApp.getUi().showModalDialog(out, 'PTA会計帳簿');
 }
 function showAppLink_() {
   var url = '';
@@ -38,16 +47,23 @@ function showAppLink_() {
     html = '<div style="font:14px system-ui;padding:8px;line-height:1.6">' +
       '<p>下のリンクを開くと PTA会計帳簿のアプリが新しいタブで開きます。スマホはこの URL をホーム画面に追加すると便利です。</p>' +
       '<p><a href="' + esc_(url) + '" target="_blank" rel="noopener" style="font-size:16px">' + esc_(url) + '</a></p>' +
-      '<p style="color:#555">このアプリを使えるのは、このスプレッドシートを共有されている Google アカウントだけです。</p></div>';
+      '<p style="color:#555">このアプリを使えるのは、このスプレッドシートを共有されている Google アカウントだけです。</p>' +
+      blockedNote_() + '</div>';
   } else {
     html = '<div style="font:14px system-ui;padding:8px;line-height:1.6">' +
       '<p><b>まだウェブアプリとして公開(デプロイ)されていません。</b></p>' +
       '<ol><li>メニュー「拡張機能」→「Apps Script」を開く</li><li>右上「デプロイ」→「新しいデプロイ」</li>' +
       '<li>種類「ウェブアプリ」/ 実行ユーザー「<b>ウェブアプリにアクセスしているユーザー</b>」/ アクセスできるユーザー「<b>Google アカウントを持つ全員</b>」</li>' +
       '<li>「デプロイ」→ 表示された URL を控える(このメニューにも表示されるようになります)</li></ol>' +
-      '<p>詳しくはシート「はじめに」をご覧ください。</p></div>';
+      '<p>詳しくはシート「はじめに」をご覧ください。</p>' + blockedNote_() + '</div>';
   }
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(560).setHeight(320), 'PTA会計帳簿 — アプリを開く');
+}
+function blockedNote_() {
+  return '<p style="color:#555;border-top:1px solid #ddd;padding-top:8px;margin-top:8px"><b>開くときに Google から「このアプリはブロックされます」と表示された場合:</b> ' +
+    '個人の Gmail アカウントでは、ウェブアプリの承認が止められることがあります(帳簿そのものは安全です)。' +
+    'その場合は、このメニューの「<b>アプリを開く(このシート内)</b>」をお使いください(デプロイ不要・PC 向け)。' +
+    'スマホや全画面で使いたいときは、配布元の手順書(GAS_SETUP)の付録「Google Cloud プロジェクトを紐付ける」をご覧ください。</p>';
 }
 function showSetup_() {
   var html = '<div style="font:14px system-ui;padding:8px;line-height:1.7">' +

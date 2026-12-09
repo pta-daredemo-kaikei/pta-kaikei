@@ -35,19 +35,19 @@ function makeEnv() {
   const ss = { getUrl: () => 'https://docs.invalid/ss', getName: () => 'PTA会計帳簿(テスト)', getSheets: () => state.sheets.slice(),
     getSheetByName: (n) => state.sheets.find(s => s.name === n) || null, insertSheet: (n) => { if (state.sheets.find(s => s.name === n)) throw new Error('duplicate sheet'); return mkSheet(n); },
     deleteSheet: (sh) => { state.sheets = state.sheets.filter(s => s !== sh); } };
-  const ui = { alerts: [], createMenu: () => ({ addItem() { return this; }, addToUi() { ui.menuAdded = true; } }), showModalDialog: (html, title) => ui.alerts.push({ title, html: html.content }) };
+  const ui = { alerts: [], createMenu: () => ({ addItem() { return this; }, addToUi() { ui.menuAdded = true; } }), showModalDialog: (html, title) => ui.alerts.push({ title, html: html.content, width: html.width, height: html.height }) };
   const globals = {
     SpreadsheetApp: { getActive: () => { if (state.deny) throw new Error('You do not have permission to access the requested document.'); return ss; }, getUi: () => ui },
     LockService: { getDocumentLock: () => ({ waitLock: () => { if (state.lockHeld) throw new Error('lock timeout'); state.lockHeld = true; }, releaseLock: () => { state.lockHeld = false; } }) },
     Session: { getActiveUser: () => ({ getEmail: () => state.user }) },
     Utilities: { formatDate: (d, tz, fmt) => { const t = state.clock; state.clock = new Date(t.getTime() + 1000); const p = n => String(n).padStart(2, '0'); return fmt.replace('yyyy', t.getFullYear()).replace('MM', p(t.getMonth() + 1)).replace('dd', p(t.getDate())).replace('HH', p(t.getHours())).replace('mm', p(t.getMinutes())).replace('ss', p(t.getSeconds())); } },
-    HtmlService: { createHtmlOutputFromFile: (n) => ({ name: n, setTitle() { return this; }, addMetaTag() { return this; } }), createHtmlOutput: (c) => ({ content: c, setWidth() { return this; }, setHeight() { return this; } }) },
+    HtmlService: { createHtmlOutputFromFile: (n) => ({ name: n, content: '<!DOCTYPE html>\n<!-- lic -->\n<html lang="ja">\n<head>\n<base target="_top">\n<title>PTA会計帳簿</title></head><body></body></html>', getContent() { return this.content; }, setTitle() { return this; }, addMetaTag() { return this; }, setWidth() { return this; }, setHeight() { return this; } }), createHtmlOutput: (c) => ({ content: c, setWidth(w) { this.width = w; return this; }, setHeight(h) { this.height = h; return this; } }) },
     ScriptApp: { getService: () => ({ getUrl: () => state.deployUrl || '' }) },
     DriveApp: new Proxy({}, { get() { throw new Error('DriveApp must not be used (scope minimization)'); } }),
     console
   };
   const names = Object.keys(globals);
-  const exported = ['doGet', 'onOpen', 'showAppLink_', 'whoAmI', 'loadLedger', 'saveLedger', 'createSnapshot', 'listSnapshots', 'restoreSnapshot', 'mirrorToSheets_', 'readSheetJson_', 'Calc', 'CHUNK', 'MAX_SNAPSHOTS', 'MAX_JSON_CHARS', 'CELL_PREFIX'];
+  const exported = ['doGet', 'onOpen', 'showAppLink_', 'showAppDialog_', 'whoAmI', 'loadLedger', 'saveLedger', 'createSnapshot', 'listSnapshots', 'restoreSnapshot', 'mirrorToSheets_', 'readSheetJson_', 'Calc', 'CHUNK', 'MAX_SNAPSHOTS', 'MAX_JSON_CHARS', 'CELL_PREFIX'];
   const fn = new Function(...names, code + '\nreturn {' + exported.join(',') + '};');
   const api = fn(...names.map(n => globals[n]));
   return { api, state, ui, ss, sheet: (n) => state.sheets.find(s => s.name === n) };
@@ -72,6 +72,19 @@ await test('onOpen: メニュー追加 / showAppLink_: 未デプロイなら手�
   env.api.showAppLink_(); assert.match(env.ui.alerts[0].html, /まだウェブアプリとして公開/);
   env.state.deployUrl = 'https://script.invalid/macros/s/abc/exec';
   env.api.showAppLink_(); assert.match(env.ui.alerts[1].html, /script\.invalid\/macros\/s\/abc\/exec/);
+});
+await test('showAppDialog_: Index をシート内ダイアログで開く(1280×820・タイトル・PTA_DIALOG フラグを <head> 直後に差し込む)/ 新しいタブ案内にブロック時の誘導', () => {
+  const env = makeEnv();
+  assert.equal(typeof env.api.showAppDialog_, 'function');
+  env.api.showAppDialog_();
+  const d = env.ui.alerts[0];
+  assert.equal(d.title, 'PTA会計帳簿');
+  assert.match(d.html, /<head><script>window\.PTA_DIALOG=true;<\/script>/);
+  assert.match(d.html, /<base target="_top">/);
+  assert.equal(d.width, 1280); assert.equal(d.height, 820);
+  env.api.showAppLink_();
+  assert.match(env.ui.alerts[1].html, /このアプリはブロックされます/);
+  assert.match(env.ui.alerts[1].html, /アプリを開く\(このシート内\)/);
 });
 await test('whoAmI / loadLedger: 帳簿なし → exists:false、_data シートは作らない', () => {
   const { api, sheet } = makeEnv();

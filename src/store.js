@@ -25,6 +25,8 @@ var Store = (function () {
     gas: { version: null, me: null, dataSheetUrl: null, ssUrl: null, ssName: null, snapshots: [], conflict: null, dirty: false, saving: false, retry: 0, lastError: null }
   };
   const isGas = () => S.backend === 'gas';
+  // スプレッドシートのメニュー「アプリを開く(このシート内)」のダイアログ内か(Code.gs の showAppDialog_ がフラグを差し込む)
+  const inDialog = () => window.PTA_DIALOG === true;
 
   function onChange(fn) { S.listeners.push(fn); }
   function emit() { for (const fn of S.listeners) { try { fn(S.data); } catch (e) { console.error(e); } } }
@@ -396,7 +398,7 @@ var Store = (function () {
   }
 
   return {
-    S, LS_KEY, isGas, get data() { return S.data; }, onChange, commit, autosave, flush, hasPendingSave, serialize, draftObject, omittedPhotos, restorePhotosFrom,
+    S, LS_KEY, isGas, inDialog, get data() { return S.data; }, onChange, commit, autosave, flush, hasPendingSave, serialize, draftObject, omittedPhotos, restorePhotosFrom,
     peekLocal, clearLocal, backupLocal, listBackups, activate,
     loadFromText, loadFromObject, replaceData, reset, setPassword, hasPassword,
     saveToFile, downloadText, openFilePicker, suggestedFileName, archivePrevYear, adoptExternal, keepMine,
