@@ -250,6 +250,33 @@ await test('伝票内で精算(1伝票=1精算書): 精算済 → 精算書自�
   const n = Calc.normalize(JSON.parse(JSON.stringify(d)));
   assert.equal(n.advances.settlements[0].formIssued, true); assert.equal(n.advances.settlements[0].payoutEntryId, s.payoutEntryId);
 });
+await test('伝票内で精算: 精算口座が削除済みの精算済伝票 — 口座なしは拒否・別口座を選べば出金伝票が追随、所属は名簿から引き直す', () => {
+  const { d } = fixture();
+  const e2 = d.entries.find(e => e.id === 'e2');
+  d.advancePeople = [{ id: 'pA', name: 'A', affiliation: '体育委員会' }];
+  const b1Before = Calc.bankBalances(d).b1.balance;
+  const s = Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-25', settledBankAccountId: 'cash' });
+  assert.equal(s.affiliation, '体育委員会');
+  d.advancePeople[0].affiliation = '広報委員会';
+  Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-25', settledBankAccountId: 'cash' });
+  assert.equal(s.affiliation, '広報委員会', '保存のたびに名簿から引き直す');
+  // 精算口座(現金)を削除 → 画面側は '' にする想定。'' / 削除済 id のままの保存は拒否(データ不変)
+  d.bankAccounts = d.bankAccounts.filter(b => b.id !== 'cash');
+  assert.throws(() => Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-25', settledBankAccountId: '' }), /口座/);
+  assert.throws(() => Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-25', settledBankAccountId: 'cash' }), /口座/);
+  assert.equal(e2.advance.settledBankAccountId, 'cash'); assert.equal(d.entries.filter(e => e.type === 'settlement').length, 1);
+  assert.ok(Calc.incompleteItems(d).some(x => x.kind === 'voucher'), '削除済口座の出金伝票は「直す必要がある伝票」に出る');
+  // 別の口座を選んで保存 → 出金伝票が追随し、整合一致
+  Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-26', settledBankAccountId: 'b1' });
+  const p = d.entries.filter(e => e.type === 'settlement');
+  assert.equal(p.length, 1); assert.equal(p[0].bankAccountId, 'b1'); assert.equal(e2.advance.settledBankAccountId, 'b1'); assert.equal(s.settledBankAccountId, 'b1');
+  assert.equal(Calc.incompleteItems(d).filter(x => x.kind === 'voucher' && x.id === p[0].id).length, 0);
+  // (口座を期首残高ごと削除しているので整合チェック自体は口座分ずれる。ここでは出金が b1 に移ったことを残高で確かめる)
+  assert.equal(Calc.bankBalances(d).b1.balance, b1Before - 58900);
+  // 未精算に戻すことも可能
+  Calc.applyVoucherSettlement(d, e2, { status: 'unsettled' });
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 0); assert.equal(Calc.bankBalances(d).b1.balance, b1Before); assert.equal(Calc.unsettledAdvances(d).total, 58900);
+});
 await test('伝票内で精算: 未精算に戻す → 出金伝票が消え status が戻る(精算書は承認待ちで残る)、立替でなくなったら精算書ごと片付く', () => {
   const { d } = fixture();
   const e2 = d.entries.find(e => e.id === 'e2');

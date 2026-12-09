@@ -1241,6 +1241,7 @@ var Calc = (function () {
       e.advance.settlementId = s.id;
     }
     s.person = e.advance.person;
+    { const roster = (data.advancePeople || []).find(x => x.name === e.advance.person || (e.advance.personId && x.id === e.advance.personId)); if (roster && roster.affiliation) s.affiliation = roster.affiliation; }
     s.formIssued = !!block.formIssued;
     if (Array.isArray(block.approvals)) {
       s.approvals = s.approvals.map((a, i) => {
@@ -3166,7 +3167,8 @@ var TabEntries = (function () {
     const stl = {
       status: settled ? 'settled' : 'unsettled',
       settledDate: (editing && editing.advance && editing.advance.settledDate) || Calc.todayStr(),
-      settledBankAccountId: (editing && editing.advance && editing.advance.settledBankAccountId) || defaultBank,
+      // 精算口座が削除済みなら '' にして「(選んでください)」を出す(そのままでは保存できないことを明示)
+      settledBankAccountId: (editing && editing.advance && editing.advance.settledBankAccountId) ? (Calc.byId(d.bankAccounts, editing.advance.settledBankAccountId) ? editing.advance.settledBankAccountId : '') : defaultBank,
       formIssued: single ? !!single.formIssued : false,
       approvals: (single ? single.approvals : Calc.defaultApprovals(d)).map(a => ({ role: a.role, checked: !!a.checked, date: a.date || null }))
     };
@@ -3231,13 +3233,13 @@ var TabEntries = (function () {
       UI.clear(box); linesWrap = null;
       const grid = el('div.form-grid');
       const bankOpts = d.bankAccounts.map(b => ({ value: b.id, label: b.name }));
-      grid.appendChild(field('日付', el('input', { type: 'date', value: e.date, disabled: locked && !isSettlement, onChange: ev => e.date = ev.target.value })));
+      grid.appendChild(field('日付', el('input', { type: 'date', value: e.date, disabled: locked || isSettlement, title: isSettlement ? '精算日は元の立替伝票の精算ブロック(またはまとめ精算)で変えてください' : '', onChange: ev => e.date = ev.target.value })));
       if (isSettlement) {
         box.appendChild(el('div.panel-head', [el('h2', '伝票の編集(立替精算 ' + (e.no || '') + ')'), el('button.btn.small', { type: 'button', onClick: () => { editingId = null; App.refresh(); } }, '編集をやめる')]));
         box.appendChild(el('div.note', '立替精算で自動作成された出金です。金額・口座・精算日は、元の立替伝票の「精算」ブロック(1 伝票の精算)または「立替」タブ(まとめ精算)で変えてください。ここではメモだけ変更できます。'));
         grid.appendChild(field('メモ', el('input', { type: 'text', value: e.memo || '', onChange: ev => e.memo = ev.target.value }), { wide: true }));
         box.appendChild(grid);
-        box.appendChild(el('div.row', { style: { marginTop: '12px', justifyContent: 'flex-end' } }, el('button.btn.primary', { type: 'button', onClick: () => { Object.assign(editing, { date: e.date, memo: e.memo }); Store.commit(); editingId = null; App.refresh(); } }, '保存')));
+        box.appendChild(el('div.row', { style: { marginTop: '12px', justifyContent: 'flex-end' } }, el('button.btn.primary', { type: 'button', onClick: () => { editing.memo = e.memo; Store.commit(); editingId = null; App.refresh(); } }, '保存')));
         return;
       }
       if (blockRO && inSettlement) box.appendChild(el('div.note.warn', 'まとめ精算書 No.' + inSettlement.no + ' に含まれています。日付・金額・支払手段・明細行・精算の変更は「立替」タブで行ってください(精算書の削除または精算の取り消し)。'));
@@ -3293,7 +3295,7 @@ var TabEntries = (function () {
             grid.appendChild(field('精算', seg('seg-settle', [{ value: 'unsettled', label: '未精算', hint: 'まだ立替者に払っていない' }, { value: 'settled', label: '精算済', hint: '口座から立替者へ支払った(出金伝票が自動で作られます)' }], stl.status, (v) => { stl.status = v; draw(); })));
             if (stl.status === 'settled') {
               grid.appendChild(field('精算日', el('input.settle-date', { type: 'date', value: stl.settledDate, onChange: ev => stl.settledDate = ev.target.value })));
-              grid.appendChild(field('精算口座', select(d.bankAccounts.map(b => ({ value: b.id, label: b.name })), stl.settledBankAccountId, { class: 'settle-bank', onChange: ev => stl.settledBankAccountId = ev.target.value })));
+              grid.appendChild(field('精算口座', select((stl.settledBankAccountId ? [] : [{ value: '', label: '(選んでください)' + (editing && editing.advance.settledBankAccountId ? ' 元の口座' + Calc.tombstoneName(d, 'bank', editing.advance.settledBankAccountId) + 'は削除されました' : '') }]).concat(d.bankAccounts.map(b => ({ value: b.id, label: b.name }))), stl.settledBankAccountId, { class: 'settle-bank' + (stl.settledBankAccountId ? '' : ' invalid'), onChange: ev => stl.settledBankAccountId = ev.target.value })));
             }
             const checks = el('div.row', { style: { gap: '14px', flexWrap: 'wrap' } }, [
               el('label.check', [el('input.settle-form', { type: 'checkbox', checked: stl.formIssued, onChange: ev => stl.formIssued = ev.target.checked }), '精算書を作成した']),
@@ -3379,6 +3381,7 @@ var TabEntries = (function () {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(stl.settledDate || '')) { toast('精算日を入力してください', 'error'); return; }
       if (!Calc.byId(d.bankAccounts, stl.settledBankAccountId)) { toast('精算口座を選んでください', 'error'); return; }
       if (stl.settledDate < e.date) toast('精算日が立替日より前です', 'error', 3500);
+      if (!Calc.inPeriod(stl.settledDate, d.org)) toast('精算日が会計期間(' + d.org.startDate + '〜' + d.org.endDate + ')の外です', 'error', 3500);
     }
     if (!Calc.inPeriod(e.date, d.org)) toast('会計期間(' + d.org.startDate + '〜' + d.org.endDate + ')の外の日付です', 'error', 3500);
     // 立替でなくなった伝票に 1伝票=1精算書 が付いていたら、出金伝票・精算書ごと片付ける

@@ -769,6 +769,7 @@ var Calc = (function () {
       e.advance.settlementId = s.id;
     }
     s.person = e.advance.person;
+    { const roster = (data.advancePeople || []).find(x => x.name === e.advance.person || (e.advance.personId && x.id === e.advance.personId)); if (roster && roster.affiliation) s.affiliation = roster.affiliation; }
     s.formIssued = !!block.formIssued;
     if (Array.isArray(block.approvals)) {
       s.approvals = s.approvals.map((a, i) => {
