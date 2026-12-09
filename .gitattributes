@@ -1,0 +1,7 @@
+* text=auto eol=lf
+# 配布物は改行変換を一切しない(SHA-256 を固定するため)
+dist/*.html -text
+dist/gas/* -text
+*.png binary
+*.jpg binary
+*.pdf binary

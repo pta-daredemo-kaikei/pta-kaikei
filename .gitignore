@@ -1,0 +1,11 @@
+node_modules/
+*.local.json
+.DS_Store
+tests/out/
+.clasp.json
+**/.clasp.json
+.clasprc.json
+
+# 操作説明書の元スクショ(2倍解像度・18MB)。docs/manual/shots.mjs で再生成できる
+docs/manual/img/src/
+docs/manual/SELECTION.md

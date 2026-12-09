@@ -1,0 +1,17 @@
+/* print.css — 印刷時は帳票(#print-root)だけを出す */
+@media print {
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  .app, .toast-root, #modal-root, .drop-overlay { display: none !important; }
+  .print-root { display: block !important; }
+  .print-root .print-preview-wrap { background: none; padding: 0; border-radius: 0; overflow: visible; }
+  .print-root .sheet { width: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+  .doc { color: #000; }
+  .doc .neg { color: #000; }
+  .doc tr.total td { background: #EEE !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc .approve .role { background: #EEE !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc .zebra tbody tr:nth-child(even):not(.total):not(.detail) td { background: #F6F6F6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc thead { display: table-header-group; }
+  .doc .sign { break-inside: avoid; page-break-inside: avoid; }
+  .doc .carry { break-inside: avoid; }
+  .doc h2 { break-after: avoid; page-break-after: avoid; }
+}

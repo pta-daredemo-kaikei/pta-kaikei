@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<title>PTA会計帳簿</title>
+<style id="pagesize">@page { size: A4 portrait; margin: 14mm 14mm 16mm 14mm; }</style>
+<!--STYLE-->
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">¥</span>PTA会計帳簿</div>
+    <div class="orginfo" id="orginfo"></div>
+    <button class="btn small danger hidden" id="incomplete-badge" type="button" title="科目や口座が削除されて参照が切れた伝票。クリックで一覧"></button>
+    <div class="savestate" id="savestate" title="単一HTML版: 自動保存はこのブラウザの中にだけ残ります。帳簿ファイルも必ず保存してください。"></div>
+    <div class="top-actions">
+      <button class="btn" id="btn-open" type="button">帳簿を開く</button>
+      <button class="btn primary" id="btn-save" type="button">帳簿を保存</button>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div id="banner-root" class="banner-root" aria-live="assertive"></div>
+  <main id="main" class="main"></main>
+  <footer class="foot">データはこのパソコンの中だけに保存されます。外部へは一切送信しません。</footer>
+</div>
+<div id="print-root" class="print-root"></div>
+<div id="toast-root" class="toast-root" aria-live="polite"></div>
+<div id="modal-root"></div>
+<div id="drop-overlay" class="drop-overlay">帳簿ファイル(.json)をここに放すと開きます</div>
+<!--SCRIPTS-->
+</body>
+</html>

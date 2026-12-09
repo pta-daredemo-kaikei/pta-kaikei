@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<title>PTA会計帳簿 — ダウンロード</title>
+<style>
+:root { --accent: #0F766E; --ink: #1F2937; --ink2: #4B5563; --ink3: #6B7280; --line: #E5E7EB; --bg: #F7F8FA; --danger: #B91C1C; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.65; font-size: 15px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 28px 18px 48px; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.mark { display: inline-flex; width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: #fff; font-weight: 700; align-items: center; justify-content: center; font-size: 18px; }
+h1 { font-size: 24px; margin: 0; }
+.lead { color: var(--ink2); margin: 4px 0 18px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 14px 0; box-shadow: 0 1px 2px rgba(16,24,40,.06); }
+h2 { font-size: 17px; margin: 0 0 8px; }
+.btn { display: inline-block; padding: 12px 22px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; font-size: 16px; min-height: 44px; }
+.btn:hover { background: #115E59; }
+.btn.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: 13px; }
+pre { background: #F3F4F6; padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 6px 0; }
+.sha { word-break: break-all; font-size: 13px; background: #F3F4F6; padding: 8px 10px; border-radius: 6px; display: block; }
+.muted { color: var(--ink3); font-size: 13px; }
+ul { margin: 6px 0 0 18px; padding: 0; }
+li { margin: 3px 0; }
+.note { border-left: 3px solid var(--accent); background: #E6F4F2; padding: 10px 12px; border-radius: 6px; font-size: 14px; }
+.warn { border-left-color: #B45309; background: #FEF3C7; }
+footer { color: var(--ink3); font-size: 12.5px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 12px; }
+@media (max-width: 480px) { .wrap { padding: 18px 12px 36px; } h1 { font-size: 21px; } .btn { width: 100%; text-align: center; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span class="mark">¥</span><h1>PTA会計帳簿</h1></header>
+  <p class="lead">単位PTAの会計担当者のための、インストール不要・サーバー不要・オフラインで動く会計ソフト。HTML ファイル 1 つで、予算・日々の伝票・立替精算・口座照合・決算報告書の印刷までできます。データはあなたのパソコンの中にだけ保存されます。</p>
+
+  <div class="card">
+    <h2>単一 HTML 版をダウンロード</h2>
+    <p>ダウンロードしたファイルをデスクトップなどに置き、ダブルクリックで開きます(Chrome / Edge 推奨)。ダウンロードしてから開いてください。</p>
+    <div class="row">
+      <a class="btn" href="dist/pta-kaikei.html" download="pta-kaikei.html">単一HTML版をダウンロード(pta-kaikei.html)</a>
+      <a class="btn secondary" href="docs/manual/index.html">操作説明書を開く</a>
+    </div>
+    <p class="muted">バージョン <span id="ver"><!--VERSION:start-->1.4.0<!--VERSION:end--></span>　／　ビルド日 <span id="date"><!--DATE:start-->2026-12-09<!--DATE:end--></span></p>
+  </div>
+
+  <div class="card">
+    <h2>ダウンロードしたファイルの確認(SHA-256)</h2>
+    <p>正規のファイルかどうかは、次の値と照合できます(1 文字でも違えば別物です)。</p>
+    <code class="sha" id="sha256"><!--SHA256:start-->9bffbc630d781cae9c4c30b5439b59cd60a1419705582e48dac35efcb65e9a31<!--SHA256:end--></code>
+    <p style="margin-top:10px"><b>Windows</b>(PowerShell またはコマンドプロンプト):</p>
+    <pre>certutil -hashfile pta-kaikei.html SHA256</pre>
+    <p><b>Mac</b>(ターミナル):</p>
+    <pre>shasum -a 256 pta-kaikei.html</pre>
+    <p class="muted">表示された 64 文字の値が上と同じなら正規のファイルです。</p>
+  </div>
+
+  <div class="card">
+    <h2>クラウド版(Google スプレッドシートで動作)</h2>
+    <p>スマホからも使える版は<b>準備中</b>です。公開時はこのページに案内を載せます。</p>
+  </div>
+
+  <div class="card">
+    <h2>お使いになる前に</h2>
+    <div class="note warn">
+      <b>免責(要約)</b>: 本ソフトウェアは現状有姿で提供され、動作・計算結果・帳票の正確性を保証しません。会計監査や専門家による確認の代わりにはなりません。作者は、故意または重大な過失による場合を除き、利用により生じた損害について責任を負いません(この定めが法令により無効とされる場合、故意または重大な過失を除く過失による責任は、現実に生じた直接かつ通常の損害に限り 1 万円を上限とします)。改変版・正規配布元以外から入手したものについては一切責任を負いません。免責の一部が無効とされても他の部分は有効です。
+    </div>
+    <ul>
+      <li><b>個人情報</b>: 立替者名や摘要は会計に必要な範囲だけ記録し、通帳の写真は残高の部分だけに。帳簿ファイルの共有は会計担当者・会計監査に限り、役員交代時は控えを削除してください。</li>
+      <li><b>正規の配布元</b>はこのページ(<code>https://pta-daredemo-kaikei.github.io/pta-kaikei/</code>)のみです。他の場所で配られているものは使わないでください。</li>
+      <li><b>問い合わせ・不具合報告</b>には帳簿ファイル・通帳の写真・実在の人名を貼らないでください。作者は帳簿データを受け取りません。</li>
+      <li>本ソフトウェアは日本PTA全国協議会その他の PTA 関係団体・金融機関とは関係ありません。無償です。寄付・謝礼は受け付けていません。</li>
+    </ul>
+    <p><b>ダウンロード・利用の前に、README の「免責」全文(<a href="https://github.com/pta-daredemo-kaikei/pta-kaikei#免責">https://github.com/pta-daredemo-kaikei/pta-kaikei#免責</a>)と LICENSE(MIT License)(<a href="https://github.com/pta-daredemo-kaikei/pta-kaikei/blob/main/LICENSE">https://github.com/pta-daredemo-kaikei/pta-kaikei/blob/main/LICENSE</a>)をお読みください。本ソフトウェアは、これらの条件で提供します。</b></p>
+  </div>
+
+  <footer>
+    MIT License — Copyright (c) 2026 <!--AUTHOR:start-->PTA Kaikei Project<!--AUTHOR:end-->。<br>
+    Google、Google スプレッドシート、Google Apps Script は Google LLC の商標です。本ソフトウェアは Google LLC が提供・承認・後援するものではありません。
+  </footer>
+</div>
+</body>
+</html>
