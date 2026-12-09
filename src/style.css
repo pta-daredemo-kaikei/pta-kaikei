@@ -148,6 +148,21 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .tbl tr.detail td { color: var(--ink-2); font-size: 12.5px; background: #FCFCFD; }
 .tbl tr.detail td.name { padding-left: 32px; }
 .tbl tr.detail.sub td { font-size: 12.5px; color: var(--ink-2); background: #F8FAFC; }
+/* 列ヘッダーの並び替え・フィルタ */
+.tbl th.sf-active { background: var(--accent-soft); color: var(--accent-dark); }
+.tbl th.sf-sorted .sf-label { color: var(--accent-dark); }
+.sf-label.sortable { cursor: pointer; user-select: none; }
+.sf-label.sortable:hover { text-decoration: underline; }
+.sf-dir { font-size: 10px; }
+.sf-filter { border: 0; background: transparent; color: var(--ink-3); font-size: 9px; padding: 0 3px; margin-left: 2px; cursor: pointer; border-radius: 4px; line-height: 1.4; vertical-align: middle; }
+.sf-filter:hover, .sf-filter.on { background: var(--accent); color: #fff; }
+.popover { position: absolute; z-index: 40; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 10px 12px; min-width: 240px; max-width: 360px; font-size: 13px; }
+.sf-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 2px 0; }
+.sf-list label.check { gap: 6px; }
+.sf-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12.5px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent-dark); border-radius: 999px; padding: 2px 8px 2px 10px; }
+.chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 13px; padding: 0 2px; line-height: 1; }
+.chip-x:hover { color: var(--danger); }
 .tbl td.actions { white-space: nowrap; text-align: right; }
 .tbl td.grip { width: 20px; color: var(--ink-3); cursor: grab; user-select: none; text-align: center; padding: 0 4px; }
 .tbl tr.dragging { opacity: .4; }

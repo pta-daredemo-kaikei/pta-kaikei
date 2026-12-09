@@ -219,6 +219,141 @@ var UI = (function () {
     return arr;
   }
 
+  // ---------- ポップオーバー(列フィルタ用。anchor の下に出し、外側クリック / Esc で閉じる) ----------
+  let popover = null;
+  function closePopover() { if (popover) { popover.remove(); popover = null; document.removeEventListener('mousedown', onDocDown, true); document.removeEventListener('keydown', onDocKey, true); } }
+  function onDocDown(ev) { if (popover && !popover.contains(ev.target)) closePopover(); }
+  function onDocKey(ev) { if (ev.key === 'Escape') closePopover(); }
+  function openPopover(anchor, body) {
+    closePopover();
+    popover = el('div.popover', { role: 'dialog' }, body);
+    document.body.appendChild(popover);
+    const r = anchor.getBoundingClientRect();
+    const w = popover.offsetWidth || 260;
+    const left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - w - 8));
+    popover.style.top = (r.bottom + window.scrollY + 4) + 'px';
+    popover.style.left = left + 'px';
+    document.addEventListener('mousedown', onDocDown, true);
+    document.addEventListener('keydown', onDocKey, true);
+    const first = popover.querySelector('input, button'); if (first) first.focus({ preventScroll: true });
+    return popover;
+  }
+
+  // ---------- 表の並び替え・列フィルタ(UI.tableSortFilter) ----------
+  // cols: [{ key, label, type: 'text'|'number'|'date'|'enum', get(row) → 値(enum は配列も可), sortKey?(row), compare?(a,b), sortable?=true, filterable?=true, num?: th.num, title? }]
+  // opts: { defaultSort: {key, dir}, tiebreak(a,b), onChange(state) }
+  // 状態(並び順・フィルタ)はメモリ内のみ(帳簿データには保存しない)。ヘッダークリック: 昇順→降順→解除。
+  function tableSortFilter(cols, opts) {
+    opts = opts || {};
+    const st = { sort: opts.defaultSort ? Object.assign({}, opts.defaultSort) : null, filters: {} };
+    const col = (k) => cols.find(c => c.key === k);
+    const vals = (c, row) => { const v = c.get(row); return Array.isArray(v) ? v : [v]; };
+    const S = (v) => v == null ? '' : String(v);
+    const empty = (c, f) => f == null || (c.type === 'text' && !f) || (c.type === 'number' && f.min == null && f.max == null) || (c.type === 'date' && !f.from && !f.to);
+    const matches = (c, f, row) => {
+      if (empty(c, f)) return true;
+      const vs = vals(c, row);
+      if (c.type === 'enum') return vs.some(v => f.has(S(v)));
+      if (c.type === 'text') { const q = S(f).toLowerCase(); return vs.some(v => S(v).toLowerCase().includes(q)); }
+      if (c.type === 'number') return vs.some(v => (f.min == null || Number(v) >= f.min) && (f.max == null || Number(v) <= f.max));
+      if (c.type === 'date') return vs.some(v => (!f.from || S(v) >= f.from) && (!f.to || S(v) <= f.to));
+      return true;
+    };
+    const filterRows = (rows, exceptKey) => rows.filter(r => cols.every(c => c.key === exceptKey || matches(c, st.filters[c.key], r)));
+    const cmpFor = (c) => (a, b) => {
+      if (c.compare) return c.compare(a, b);
+      const x = c.sortKey ? c.sortKey(a) : vals(c, a)[0], y = c.sortKey ? c.sortKey(b) : vals(c, b)[0];
+      if (c.type === 'number' || typeof x === 'number' || typeof y === 'number') return (Number(x) || 0) - (Number(y) || 0);
+      return S(x).localeCompare(S(y), 'ja');
+    };
+    const sortRows = (rows) => {
+      if (!st.sort || !col(st.sort.key)) return opts.tiebreak ? rows.slice().sort(opts.tiebreak) : rows;
+      const c = col(st.sort.key), dir = st.sort.dir === 'desc' ? -1 : 1, cmp = cmpFor(c);
+      return rows.slice().sort((a, b) => cmp(a, b) * dir || (opts.tiebreak ? opts.tiebreak(a, b) : 0));
+    };
+    const changed = () => { closePopover(); if (opts.onChange) opts.onChange(st); };
+    const isActive = (k) => !empty(col(k), st.filters[k]);
+    const setFilter = (k, v) => { const c = col(k); if (!c) return; if (c.type === 'enum' && Array.isArray(v)) v = new Set(v.map(S)); if (v == null || empty(c, v)) delete st.filters[k]; else st.filters[k] = v; changed(); };
+    // 解除(null)は既定の並び順に戻す
+    const setSort = (k, dir) => { st.sort = k && dir ? { key: k, dir } : (opts.defaultSort ? Object.assign({}, opts.defaultSort) : null); changed(); };
+    const clear = () => { st.filters = {}; changed(); };
+    const cycleSort = (k) => { if (!st.sort || st.sort.key !== k) setSort(k, 'asc'); else if (st.sort.dir === 'asc') setSort(k, 'desc'); else setSort(null); };
+    const summary = (c) => {
+      const f = st.filters[c.key];
+      if (c.type === 'enum') { const a = Array.from(f); return c.label + '=' + (a[0] || '') + (a.length > 1 ? ' ほか' + (a.length - 1) : ''); }
+      if (c.type === 'text') return c.label + '「' + f + '」';
+      if (c.type === 'number') return c.label + ' ' + (f.min != null ? fmt(f.min) : '') + '〜' + (f.max != null ? fmt(f.max) : '');
+      if (c.type === 'date') return (c.rangeLabel || c.label) + ' ' + (f.from || '') + '〜' + (f.to || '');
+      return c.label;
+    };
+    // フィルタのポップオーバー本体
+    function filterBody(c, rows) {
+      const f = st.filters[c.key];
+      const foot = (onApply) => el('div.row', { style: { justifyContent: 'flex-end', marginTop: '8px', gap: '6px' } }, [
+        isActive(c.key) ? el('button.btn.small.ghost', { type: 'button', onClick: () => setFilter(c.key, null) }, '解除') : null,
+        el('button.btn.small', { type: 'button', onClick: closePopover }, '閉じる'),
+        el('button.btn.small.primary', { type: 'button', onClick: onApply }, '適用')
+      ]);
+      const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
+      if (c.type === 'enum') {
+        const counts = new Map();
+        for (const r of filterRows(rows, c.key)) for (const v of new Set(vals(c, r).map(S))) counts.set(v, (counts.get(v) || 0) + 1);
+        const keys = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, 'ja'));
+        for (const v of (f || [])) if (!counts.has(v)) { counts.set(v, 0); keys.push(v); }
+        const boxes = keys.map(v => el('input', { type: 'checkbox', value: v, checked: !f || f.has(v) }));
+        const list = el('div.sf-list', keys.map((v, i) => el('label.check', [boxes[i], el('span', v || '(空)'), el('span.muted', '(' + counts.get(v) + ')')])));
+        const apply = () => { const sel = boxes.filter(b => b.checked).map(b => b.value); if (sel.length === keys.length) setFilter(c.key, null); else setFilter(c.key, new Set(sel)); };
+        return el('div', [
+          el('div.row', { style: { justifyContent: 'space-between', marginBottom: '6px' } }, [el('b', c.label), el('span', [el('button.btn.small.ghost', { type: 'button', onClick: () => boxes.forEach(b => b.checked = true) }, '全選択'), ' ', el('button.btn.small.ghost', { type: 'button', onClick: () => boxes.forEach(b => b.checked = false) }, '解除')])]),
+          keys.length ? list : el('div.muted', '値がありません'), foot(apply)
+        ]);
+      }
+      if (c.type === 'text') {
+        const inp = el('input', { type: 'search', value: f || '', placeholder: c.label + ' を含む', style: { width: '100%' } });
+        const apply = () => setFilter(c.key, inp.value.trim());
+        inp.addEventListener('keydown', onEnter(apply));
+        return el('div', [el('b', c.label), el('div', { style: { marginTop: '6px' } }, inp), foot(apply)]);
+      }
+      if (c.type === 'number') {
+        const mn = amountInput(f && f.min != null ? f.min : '', { placeholder: '以上', style: { width: '110px' } }), mx = amountInput(f && f.max != null ? f.max : '', { placeholder: '以下', style: { width: '110px' } });
+        const num = (i) => { const r = Calc.parseAmount(i.value); return r.empty || isNaN(r.value) ? null : r.value; };
+        const apply = () => setFilter(c.key, { min: num(mn), max: num(mx) });
+        [mn, mx].forEach(i => i.addEventListener('keydown', onEnter(apply)));
+        return el('div', [el('b', c.label), el('div.row', { style: { marginTop: '6px', gap: '6px', alignItems: 'center' } }, [mn, '以上', mx, '以下']), foot(apply)]);
+      }
+      if (c.type === 'date') {
+        const fr = el('input', { type: 'date', value: f && f.from || '' }), to = el('input', { type: 'date', value: f && f.to || '' });
+        const apply = () => setFilter(c.key, { from: fr.value, to: to.value });
+        [fr, to].forEach(i => i.addEventListener('keydown', onEnter(apply)));
+        return el('div', [el('b', c.rangeLabel || c.label), el('div.row', { style: { marginTop: '6px', gap: '6px', alignItems: 'center' } }, [fr, '〜', to]), foot(apply)]);
+      }
+      return el('div', c.label);
+    }
+    // ヘッダー行。rows は全件(フィルタの件数表示に使う)
+    function headerRow(rows) {
+      return el('tr.sf-head', cols.map(c => {
+        const sortable = c.sortable !== false && c.type, filterable = c.filterable !== false && c.type;
+        const active = filterable && isActive(c.key);
+        const sorted = st.sort && st.sort.key === c.key ? st.sort.dir : null;
+        const th = el('th' + (c.num ? '.num' : '') + (active ? '.sf-active' : '') + (sorted ? '.sf-sorted' : ''), { dataset: { key: c.key }, title: c.title || (sortable ? 'クリックで並び替え(昇順→降順→解除)' : '') });
+        th.appendChild(el('span.sf-label' + (sortable ? '.sortable' : ''), { onClick: sortable ? () => cycleSort(c.key) : null }, [c.label, sorted ? el('span.sf-dir', sorted === 'asc' ? ' ▲' : ' ▼') : null]));
+        if (filterable) th.appendChild(el('button.sf-filter' + (active ? '.on' : ''), { type: 'button', title: c.label + ' で絞り込む', 'aria-label': c.label + ' で絞り込む', onClick: (ev) => { ev.stopPropagation(); if (popover && popover.dataset.key === c.key) { closePopover(); return; } openPopover(th, filterBody(c, rows || [])).dataset.key = c.key; } }, '▼'));
+        return th;
+      }));
+    }
+    // 適用中フィルタの要約チップ(個別 × と「すべて解除」)。無ければ null
+    function chips() {
+      const act = cols.filter(c => isActive(c.key));
+      if (!act.length) return null;
+      return el('div.sf-chips', [
+        el('span.muted', 'フィルタ:'),
+        act.map(c => el('span.chip', [summary(c), el('button.chip-x', { type: 'button', title: '解除', 'aria-label': c.label + ' のフィルタを解除', onClick: () => setFilter(c.key, null) }, '×')])),
+        el('button.btn.small.ghost', { type: 'button', onClick: clear }, 'すべて解除')
+      ]);
+    }
+    return { state: st, apply: (rows) => sortRows(filterRows(rows)), filterRows, headerRow, chips, setFilter, setSort, clear, isActive, hasFilter: () => cols.some(c => isActive(c.key)) };
+  }
+
   // タブ枠
   const App = {
     tabs: [], current: null,
@@ -231,6 +366,7 @@ var UI = (function () {
       const se = document.scrollingElement || document.documentElement;
       const keep = !!(opts && opts.keepScroll);
       const y = se.scrollTop;
+      closePopover();
       const main = clear(document.getElementById('main'));
       try { t.render(main, param); } catch (e) { console.error(e); main.appendChild(el('div.note.error', '画面の表示でエラーが起きました: ' + e.message)); }
       if (keep) se.scrollTop = y; else window.scrollTo({ top: 0 });
@@ -250,5 +386,5 @@ var UI = (function () {
     }
   };
 
-  return { el, append, clear, esc, fmt, yen, select, amountInput, readAmount, field, badge, toast, modal, confirm, prompt, alert, showImage, shrinkImage, enableRowDrag, moveItem, App };
+  return { el, append, clear, esc, fmt, yen, select, amountInput, readAmount, field, badge, toast, modal, confirm, prompt, alert, showImage, shrinkImage, enableRowDrag, moveItem, tableSortFilter, openPopover, closePopover, App };
 })();

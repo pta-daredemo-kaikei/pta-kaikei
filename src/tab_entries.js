@@ -6,8 +6,23 @@ var TabEntries = (function () {
   const PAY = { bank: '口座', advance: '立替', none: '口座を動かさない' };
   let editingId = null;
   const expanded = new Set();
-  let filter = { month: '', q: '', accountId: '', type: '' };
-  const TYPE_FILTER = Object.assign({}, TYPE, { 'advance-unsettled': '立替(未精算のみ)' });
+  // 列ヘッダーの並び替え・フィルタ(状態はメモリ内のみ)。既定は日付の降順(同日は No の降順)
+  const payLabel = (d, e) => e.type === 'transfer' ? '(振替)' : e.payment === 'advance' ? '立替' : e.payment === 'none' ? PAY.none : Calc.bankName(d, e.bankAccountId);
+  const advVals = (e) => e.payment === 'advance' && e.advance ? [e.advance.person || '(名前なし)', e.advance.status === 'settled' ? '精算済' : '未精算'] : ['—'];
+  const receiptLabel = (e) => e.type === 'transfer' || e.type === 'settlement' ? '—' : (e.receipt !== false ? 'あり' : 'なし');
+  const COLS = [
+    { key: 'date', label: '日付', type: 'date', rangeLabel: '期間', get: e => e.date },
+    { key: 'no', label: 'No', type: 'text', get: e => e.no || '', sortKey: e => Number(String(e.no || '').replace(/\D/g, '')) || 0 },
+    { key: 'type', label: '種別', type: 'enum', get: e => TYPE[e.type] || e.type },
+    { key: 'desc', label: '摘要', type: 'text', get: e => e.desc || '' },
+    { key: 'account', label: '科目', type: 'enum', get: e => { const ls = Calc.linesOf(e); return ls.length ? ls.map(l => Calc.accountName(Store.data, l.accountId)) : ['—']; }, sortKey: e => Calc.voucherAccountsLabel(Store.data, e) },
+    { key: 'amount', label: '合計', type: 'number', num: true, get: e => Calc.voucherTotal(e) },
+    { key: 'pay', label: '支払手段・口座', type: 'enum', get: e => payLabel(Store.data, e) },
+    { key: 'advance', label: '立替者・精算状態', type: 'enum', get: e => advVals(e) },
+    { key: 'receipt', label: '領収書', type: 'enum', get: e => receiptLabel(e) },
+    { key: 'act', label: '', type: null }
+  ];
+  const sf = UI.tableSortFilter(COLS, { defaultSort: { key: 'date', dir: 'desc' }, tiebreak: (a, b) => (b.no || '').localeCompare(a.no || ''), onChange: () => App.refresh() });
 
   // 科目プルダウン(区分で optgroup。区分内はよく使う順)
   function accountSelect(d, fundId, side, value, attrs) {
@@ -295,30 +310,14 @@ var TabEntries = (function () {
   }
 
   // ---------- 一覧(伝票単位) ----------
-  function filtered(d) {
-    let list = d.entries.slice();
-    if (filter.month) list = list.filter(e => (e.date || '').startsWith(filter.month));
-    if (filter.type === 'advance-unsettled') list = list.filter(e => e.payment === 'advance' && e.advance && e.advance.status !== 'settled');
-    else if (filter.type) list = list.filter(e => e.type === filter.type);
-    if (filter.accountId) list = list.filter(e => Calc.linesOf(e).some(l => l.accountId === filter.accountId));
-    if (filter.q) {
-      const q = filter.q.toLowerCase();
-      list = list.filter(e => [e.desc, e.memo, e.no, e.advance && e.advance.person, String(Calc.voucherTotal(e))].concat(Calc.linesOf(e).flatMap(l => [Calc.accountName(d, l.accountId), l.desc, String(l.amount)])).filter(Boolean).some(s => String(s).toLowerCase().includes(q)));
-    }
-    list.sort((a, b) => b.date.localeCompare(a.date) || (b.no || '').localeCompare(a.no || ''));
-    return list;
-  }
-
   function renderList(d) {
-    const list = filtered(d);
-    const months = Calc.periodMonths(d.org.startDate, d.org.endDate);
-    const accOpts = Calc.sortByOrder(d.accountsChart).map(a => ({ value: a.id, label: Calc.fundName(d, a.fundId) + ' / ' + a.name }));
+    const list = sf.apply(d.entries);
+    const csvName = (suffix) => (d.org.name || 'PTA') + '_' + d.org.fiscalYearLabel + '_記録一覧' + suffix + '.csv';
+    const byDate = (rows) => rows.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.no || '').localeCompare(b.no || ''));
     const filters = el('div.row', [
-      select([{ value: '', label: 'すべての月' }].concat(months.map(m => ({ value: m.key, label: m.year + '年' + m.label }))), filter.month, { onChange: ev => { filter.month = ev.target.value; App.refresh(); } }),
-      select([{ value: '', label: 'すべての種別' }].concat(Object.keys(TYPE_FILTER).map(k => ({ value: k, label: TYPE_FILTER[k] }))), filter.type, { class: 'filter-type', onChange: ev => { filter.type = ev.target.value; App.refresh(); } }),
-      select([{ value: '', label: 'すべての科目' }].concat(accOpts), filter.accountId, { onChange: ev => { filter.accountId = ev.target.value; App.refresh(); } }),
-      (() => { const i = el('input', { type: 'search', value: filter.q, placeholder: '検索(摘要・科目・立替者・金額・伝票No)', style: { width: '220px' } }); i.addEventListener('change', () => { filter.q = i.value; App.refresh(); }); return i; })(),
-      el('button.btn.small', { type: 'button', onClick: () => { Store.downloadText(Calc.entriesCSV(d, list.slice().reverse()), (d.org.name || 'PTA') + '_' + d.org.fiscalYearLabel + '_記録一覧.csv', 'text/csv'); } }, 'CSV書き出し(行単位)')
+      el('span.muted', { style: { fontSize: '12.5px' } }, '列の見出しをクリックで並び替え、▼ で絞り込み'),
+      sf.hasFilter() ? el('button.btn.small', { type: 'button', title: '表示中(フィルタ後)の伝票だけを書き出します', onClick: () => Store.downloadText(Calc.entriesCSV(d, byDate(list)), csvName('_表示中'), 'text/csv') }, 'CSV(表示中 ' + list.length + ' 枚)') : null,
+      el('button.btn.small', { type: 'button', title: '全伝票を書き出します(1 行 = 明細行)', onClick: () => Store.downloadText(Calc.entriesCSV(d, byDate(d.entries)), csvName(''), 'text/csv') }, sf.hasFilter() ? 'CSV(全件)' : 'CSV書き出し(行単位)')
     ]);
     const tb = el('tbody');
     // 1伝票=1精算書 の出金伝票は独立行にせず、元の立替伝票の下に従属行で出す(元の伝票が一覧に出ているとき。種別フィルタ「立替精算」のときは独立行)
@@ -326,13 +325,14 @@ var TabEntries = (function () {
     for (const s of d.advances.settlements) if (s.entryIds.length === 1) { const p = Calc.payoutOf(d, s); if (p) payoutParent.set(p.id, s.entryIds[0]); }
     const listIds = new Set(list.map(e => e.id));
     let shown = 0;
-    const linesRow = (e, ls) => el('tr.detail.lines', el('td', { colspan: 9 }, el('table.tbl.compact', [
+    const linesRow = (e, ls) => el('tr.detail.lines', el('td', { colspan: 10 }, el('table.tbl.compact', [
       el('thead', el('tr', [el('th', '#'), el('th', '会計区分'), el('th', '科目'), el('th', '内訳項目'), el('th.num', '金額'), el('th', '行摘要')])),
       el('tbody', ls.map((l, i) => el('tr', [el('td.num.muted', String(i + 1)), el('td', Calc.fundName(d, l.fundId)), el('td', Calc.accountName(d, l.accountId)), el('td.muted', Calc.detailName(d, l.detailId)), el('td.num', fmt(l.amount)), el('td', l.desc || '')]))),
       el('tfoot', el('tr.total', [el('td', { colspan: 4 }, '伝票合計'), el('td.num', fmt(Calc.voucherTotal(e))), el('td', e.memo ? 'メモ: ' + e.memo : '')]))
     ])));
     for (const e of list) {
-      if (e.type === 'settlement' && filter.type !== 'settlement' && payoutParent.has(e.id) && listIds.has(payoutParent.get(e.id))) continue;
+      const typeF = sf.state.filters.type;
+      if (e.type === 'settlement' && !(typeF && typeF.has(TYPE.settlement)) && payoutParent.has(e.id) && listIds.has(payoutParent.get(e.id))) continue;
       shown++;
       const adv = e.advance;
       const ls = Calc.linesOf(e);
@@ -351,7 +351,8 @@ var TabEntries = (function () {
         el('td', [e.desc || '', e.carriedOver ? [' ', UI.badge('前年度から', 'info')] : null]),
         el('td', Calc.voucherAccountsLabel(d, e)),
         el('td.num', el('b', fmt(Calc.voucherTotal(e)))),
-        el('td', e.type === 'transfer' ? '' : e.payment === 'advance' ? ['立替: ' + (adv ? adv.person : ''), ' ', UI.badge(adv && adv.status === 'settled' ? '精算済' : '未精算', adv && adv.status === 'settled' ? 'ok' : 'warn')] : e.payment === 'none' ? el('span.muted', PAY.none) : Calc.bankName(d, e.bankAccountId)),
+        el('td', e.type === 'transfer' ? el('span.muted', Calc.bankName(d, e.bankAccountId) + ' → ' + Calc.bankName(d, e.toBankAccountId)) : e.payment === 'advance' ? el('span.muted', '立替') : e.payment === 'none' ? el('span.muted', PAY.none) : Calc.bankName(d, e.bankAccountId)),
+        el('td', e.payment === 'advance' && adv ? [adv.person || '(名前なし)', ' ', UI.badge(adv.status === 'settled' ? '精算済' : '未精算', adv.status === 'settled' ? 'ok' : 'warn')] : ''),
         el('td', { style: { textAlign: 'center' } }, e.type === 'transfer' || e.type === 'settlement' ? '' : (e.receipt ? '✓' : el('span.muted', '—'))),
         el('td.actions', el('button.btn.small', { type: 'button', onClick: () => { editingId = e.id; App.refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, '編集'))
       ]);
@@ -362,7 +363,7 @@ var TabEntries = (function () {
         const s = adv.settlementId ? Calc.byId(d.advances.settlements, adv.settlementId) : null;
         const p = Calc.payoutOf(d, s);
         const multi = s && s.entryIds.length > 1;
-        tb.appendChild(el('tr.detail.sub', { title: p ? '出金伝票 ' + (p.no || '') : '' }, el('td', { colspan: 9, style: { paddingLeft: '28px' } }, [
+        tb.appendChild(el('tr.detail.sub', { title: p ? '出金伝票 ' + (p.no || '') : '' }, el('td', { colspan: 10, style: { paddingLeft: '28px' } }, [
           '↳ 精算 ' + (adv.settledDate || '') + ' ' + Calc.bankName(d, adv.settledBankAccountId) + ' ' + fmt(multi && p ? p.amount : Calc.voucherTotal(e)) + ' 円',
           s ? el('span.muted', '　精算書 No.' + s.no + (multi ? '(まとめ精算 ' + s.entryIds.length + ' 伝票分の出金)' : '') + (p ? '　出金伝票 ' + (p.no || '') : '')) : null
         ])));
@@ -371,11 +372,12 @@ var TabEntries = (function () {
     const total = { income: 0, expense: 0 };
     for (const e of list) if (total[e.type] !== undefined && !e.carriedOver) total[e.type] += Calc.voucherTotal(e);
     return el('div.panel', [
-      el('div.panel-head', [el('h3', '伝票一覧 ' + shown + ' 枚'), filters]),
+      el('div.panel-head', [el('h3', '伝票一覧 ' + shown + ' 枚' + (sf.hasFilter() ? ' / 全 ' + d.entries.length + ' 枚' : '')), filters]),
+      sf.chips(),
       el('div.row.muted', { style: { marginBottom: '8px', fontSize: '12.5px' } }, ['表示中の収入 ' + fmt(total.income) + ' 円 ／ 支出 ' + fmt(total.expense) + ' 円', el('span', '行をクリックすると明細行を展開、「編集」で上のフォームに読み込みます。精算済の立替は下に「↳ 精算」行(出金伝票)が付きます')]),
-      list.length ? el('div.tbl-wrap', el('table.tbl.compact', [el('thead', el('tr', [el('th', '日付'), el('th', 'No'), el('th', '種別'), el('th', '摘要'), el('th', '科目'), el('th.num', '合計'), el('th', '支払手段・口座'), el('th', '領収書'), el('th', '')])), tb])) : el('div.empty', '該当する伝票がありません')
+      el('div.tbl-wrap', el('table.tbl.compact.sf-table', [el('thead', sf.headerRow(d.entries)), list.length ? tb : el('tbody', el('tr', el('td', { colspan: 10 }, el('div.empty', sf.hasFilter() ? '条件に合う伝票がありません(フィルタを解除してください)' : '伝票がありません'))))]))
     ]);
   }
 
-  return { id: 'entries', title: '日々の記録', render };
+  return { id: 'entries', title: '日々の記録', render, sf };
 })();

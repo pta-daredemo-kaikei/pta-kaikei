@@ -3,13 +3,21 @@ var TabAdvance = (function () {
   'use strict';
   const { el, select, field, fmt, toast, confirm, App } = UI;
   const openPeople = new Set();
+  const sfPeople = UI.tableSortFilter([
+    { key: 'person', label: '立替者', type: 'text', get: p => p.person },
+    { key: 'count', label: '未精算件数', type: 'number', num: true, get: p => p.count },
+    { key: 'total', label: '未精算金額', type: 'number', num: true, get: p => p.total },
+    { key: 'last', label: '最終立替日', type: 'date', get: p => p.lastDate },
+    { key: 'act', label: '', type: null }
+  ], { defaultSort: { key: 'person', dir: 'asc' }, onChange: () => UI.App.refresh() });
 
   const defaultApprovals = (d) => Calc.defaultApprovals(d);
 
   function render(main) {
     const d = Store.data;
     const ua = Calc.unsettledAdvances(d);
-    const people = Object.values(ua.byPerson).sort((a, b) => a.person.localeCompare(b.person, 'ja'));
+    const allPeople = Object.values(ua.byPerson);
+    const people = sfPeople.apply(allPeople);
     const tb = el('tbody');
     for (const p of people) {
       const open = openPeople.has(p.person);
@@ -30,7 +38,8 @@ var TabAdvance = (function () {
     }
     main.appendChild(el('div.panel', [
       el('div.panel-head', [el('h2', '未精算の立替(人別)'), el('div.row', [el('span.muted', '合計'), el('b.num', fmt(ua.total) + ' 円'), el('button.btn.small', { type: 'button', onClick: () => App.show('entries') }, '立替を記録する(日々の記録)')])]),
-      people.length ? el('div.tbl-wrap', el('table.tbl', [el('thead', el('tr', [el('th', '立替者'), el('th.num', '未精算件数'), el('th.num', '未精算金額'), el('th', '最終立替日'), el('th', '')])), tb])) : el('div.empty', '未精算の立替はありません。「日々の記録」で支払手段を「立替」にすると、ここに積み上がります。')
+      sfPeople.chips(),
+      allPeople.length ? el('div.tbl-wrap', el('table.tbl', [el('thead', sfPeople.headerRow(allPeople)), people.length ? tb : el('tbody', el('tr', el('td', { colspan: 5 }, el('div.empty', '条件に合う立替者がいません'))))])) : el('div.empty', '未精算の立替はありません。「日々の記録」で支払手段を「立替」にすると、ここに積み上がります。')
     ]));
 
     // 精算書一覧
@@ -129,5 +138,5 @@ var TabAdvance = (function () {
     Store.commit(); App.refresh();
   }
 
-  return { id: 'advance', title: '立替', render, defaultApprovals };
+  return { id: 'advance', title: '立替', render, defaultApprovals, sfPeople };
 })();

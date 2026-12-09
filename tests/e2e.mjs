@@ -191,11 +191,11 @@ await step('伝票内で精算: 立替支出を「精算済」で登録 → 精�
   // 一覧: 出金は独立行ではなく従属行
   assert.equal(await page.locator('tr.voucher-row:has-text("立替精算 立替者Y")').count(), 0, '出金伝票を独立行にしない');
   assert.ok(await page.isVisible('tr.detail.sub:has-text("↳ 精算 2026-12-11")'), '従属行');
-  await page.selectOption('.filter-type', 'settlement'); await page.waitForTimeout(150);
+  await state(() => TabEntries.sf.setFilter('type', ['立替精算'])); await page.waitForTimeout(150);
   assert.equal(await page.locator('tr.voucher-row:has-text("立替精算 立替者Y")').count(), 1, '種別「立替精算」では独立行で見える');
-  await page.selectOption('.filter-type', 'advance-unsettled'); await page.waitForTimeout(150);
+  await state(() => { TabEntries.sf.setFilter('type', null); TabEntries.sf.setFilter('advance', ['未精算']); }); await page.waitForTimeout(150);
   assert.ok(await page.isVisible('tr.voucher-row:has-text("立替者Z")')); assert.equal(await page.locator('tr.voucher-row:has-text("立替者Y")').count(), 0);
-  await page.selectOption('.filter-type', ''); await page.waitForTimeout(150);
+  await state(() => TabEntries.sf.clear()); await page.waitForTimeout(150);
   // 編集 → 未精算に戻す
   await page.locator('tr.voucher-row:has-text("E2E 伝票内精算") button:has-text("編集")').click(); await page.waitForTimeout(150);
   assert.ok(await page.isVisible('.seg-settle button.on[data-value="settled"]'));
@@ -224,9 +224,9 @@ await step('スクロール: 一覧最下部の伝票行をクリックしても
   assert.equal(await state(() => window.scrollY), y0);
   // 全体再描画(フィルタ変更)でも位置を保つ
   await page.evaluate(() => window.scrollTo(0, 400)); await page.waitForTimeout(80);
-  await page.locator('.filter-type').selectOption('expense'); await page.waitForTimeout(200);
+  await state(() => TabEntries.sf.setFilter('type', ['支出'])); await page.waitForTimeout(200);
   assert.equal(await state(() => window.scrollY), 400, 'refresh でも scrollY を保つ');
-  await page.locator('.filter-type').selectOption(''); await page.waitForTimeout(150);
+  await state(() => TabEntries.sf.clear()); await page.waitForTimeout(150);
   // 立替タブの人別行(refresh 経由)も先頭に飛ばない
   await tab('立替');
   await page.evaluate(() => window.scrollTo(0, 150)); await page.waitForTimeout(80);
@@ -236,6 +236,53 @@ await step('スクロール: 一覧最下部の伝票行をクリックしても
   assert.ok(yA === yB || yA === await state(() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)), '立替タブ: ' + yB + ' -> ' + yA);
   await page.locator('tr.person-row').first().click(); await page.waitForTimeout(100);
   await page.evaluate(() => window.scrollTo(0, 0));
+});
+await step('一覧の列ヘッダー: 合計の降順/昇順/解除、科目チェックで絞込(件数・合計が変わる・チップ)、期間、すべて解除、従属行の追随、立替タブの並び替え', async () => {
+  await tab('日々の記録');
+  const amounts = async () => page.locator('tr.voucher-row td:nth-child(6)').allInnerTexts().then(a => a.map(s => Number(s.replace(/[^\d-]/g, ''))));
+  const n0 = (await amounts()).length;
+  // 並び替え: 合計 ▲ → ▼ → 解除
+  await page.click('th[data-key="amount"] .sf-label'); await page.waitForTimeout(150);
+  let a = await amounts(); assert.ok(a.every((v, i) => i === 0 || a[i - 1] <= v), '昇順: ' + a.slice(0, 5)); assert.ok(await page.isVisible('th[data-key="amount"] .sf-dir:has-text("▲")'));
+  await page.click('th[data-key="amount"] .sf-label'); await page.waitForTimeout(150);
+  a = await amounts(); assert.ok(a.every((v, i) => i === 0 || a[i - 1] >= v), '降順: ' + a.slice(0, 5)); assert.ok(await page.isVisible('th[data-key="amount"] .sf-dir:has-text("▼")'));
+  // 従属行「↳ 精算」は並び替え後も元の立替伝票の直下
+  const sub = await state(() => Array.from(document.querySelectorAll('tr.detail.sub')).map(tr => { const prev = tr.previousElementSibling; const row = prev.classList.contains('lines') ? prev.previousElementSibling : prev; return row.classList.contains('voucher-row') && /精算済/.test(row.textContent); }));
+  assert.ok(sub.length >= 1 && sub.every(Boolean), '従属行が元伝票の直下: ' + JSON.stringify(sub));
+  await page.click('th[data-key="amount"] .sf-label'); await page.waitForTimeout(150);
+  assert.equal(await page.locator('th[data-key="amount"] .sf-dir').count(), 0, '3 回目で解除'); assert.ok(await page.isVisible('th[data-key="date"] .sf-dir:has-text("▼")'), '既定(日付降順)に戻る');
+  const dates = await page.locator('tr.voucher-row td:nth-child(1)').allInnerTexts();
+  assert.ok(dates.every((v, i) => i === 0 || dates[i - 1].trim().slice(-10) >= v.trim().slice(-10)), '既定の日付降順に戻る');
+  // 科目フィルタ: 行事費だけ
+  const totalBefore = await page.locator('.row.muted:has-text("表示中の収入")').innerText();
+  await page.click('th[data-key="account"] .sf-filter'); await page.waitForTimeout(120);
+  assert.ok(await page.isVisible('.popover'));
+  await page.click('.popover button:has-text("解除")'); await page.check('.popover input[value="行事費"]');
+  await page.click('.popover button:has-text("適用")'); await page.waitForTimeout(200);
+  const n1 = (await amounts()).length; assert.ok(n1 > 0 && n1 < n0, '絞込で件数が減る ' + n0 + ' → ' + n1);
+  assert.ok(await page.isVisible('.sf-chips .chip:has-text("科目=行事費")'));
+  assert.ok(await page.isVisible('th[data-key="account"].sf-active'));
+  assert.notEqual(await page.locator('.row.muted:has-text("表示中の収入")').innerText(), totalBefore, '表示中の合計が追随');
+  assert.ok(await page.isVisible('button:has-text("CSV(表示中 ' + n1 + ' 枚)")'));
+  const rowsAcc = await page.locator('tr.voucher-row td:nth-child(5)').allInnerTexts(); assert.ok(rowsAcc.every(t => /行事費/.test(t)), rowsAcc.slice(0, 3).join('|'));
+  // 期間フィルタを重ねる
+  await page.click('th[data-key="date"] .sf-filter'); await page.waitForTimeout(120);
+  await page.fill('.popover input[type=date] >> nth=0', '2026-10-01'); await page.fill('.popover input[type=date] >> nth=1', '2026-12-31');
+  await page.click('.popover button:has-text("適用")'); await page.waitForTimeout(200);
+  const n2 = (await amounts()).length; assert.ok(n2 <= n1);
+  const ds = await page.locator('tr.voucher-row td:nth-child(1)').allInnerTexts(); assert.ok(ds.every(t => { const x = t.trim().slice(-10); return x >= '2026-10-01' && x <= '2026-12-31'; }), ds.join('|'));
+  assert.equal(await page.locator('.sf-chips .chip').count(), 2);
+  // チップ × で期間だけ解除 → すべて解除
+  await page.click('.sf-chips .chip:has-text("期間") .chip-x'); await page.waitForTimeout(150);
+  assert.equal((await amounts()).length, n1);
+  await page.click('.sf-chips button:has-text("すべて解除")'); await page.waitForTimeout(150);
+  assert.equal((await amounts()).length, n0); assert.equal(await page.locator('.sf-chips').count(), 0);
+  // 立替タブ: 人別一覧を未精算金額で並び替え
+  await tab('立替');
+  await page.click('th[data-key="total"] .sf-label'); await page.waitForTimeout(120); await page.click('th[data-key="total"] .sf-label'); await page.waitForTimeout(120);
+  const pt = await page.locator('tr.person-row td:nth-child(3)').allInnerTexts().then(a => a.map(s => Number(s.replace(/[^\d]/g, ''))));
+  assert.ok(pt.length >= 2 && pt.every((v, i) => i === 0 || pt[i - 1] >= v), '立替タブ 金額降順: ' + pt);
+  await page.click('th[data-key="total"] .sf-label'); await page.waitForTimeout(120);
 });
 await step('立替: 精算書作成 → 承認 → 精算を記録(出金が1件生成・精算済)', async () => {
   await tab('立替');
