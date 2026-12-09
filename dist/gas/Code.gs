@@ -756,6 +756,88 @@ var Calc = (function () {
     }
     return null;
   }
+  function defaultApprovals(data) {
+    const rn = data.org.roleNames || {};
+    return [{ role: rn.accountants || '会計', checked: false, date: null }, { role: rn.chair || '会長', checked: false, date: null }];
+  }
+  // 伝票から見た精算書の扱い: 'none'(精算書なし) / 'single'(1伝票=1精算書。伝票フォームの精算ブロックで扱う) / 'multi'(まとめ精算書。立替タブで扱う)
+  function voucherSettlementMode(data, e) {
+    if (!e || !e.advance || !e.advance.settlementId) return 'none';
+    const s = byId(data.advances.settlements, e.advance.settlementId);
+    if (!s) return 'none';
+    return (s.entryIds.length === 1 && s.entryIds[0] === e.id) ? 'single' : 'multi';
+  }
+  function payoutOf(data, s) {
+    if (!s) return null;
+    return data.entries.find(x => x.type === 'settlement' && (x.id === s.payoutEntryId || x.settlementId === s.id)) || null;
+  }
+  function removePayout_(data, s) {
+    data.entries = data.entries.filter(x => !(x.type === 'settlement' && (x.id === s.payoutEntryId || x.settlementId === s.id)));
+    s.settledDate = null; s.settledBankAccountId = null; s.payoutEntryId = null;
+  }
+  // 伝票フォームの精算ブロックを反映(1伝票=1精算書)。e は data.entries に入っている立替伝票。
+  // block = {status:'unsettled'|'settled', settledDate, settledBankAccountId, formIssued, approvals:[{role,checked}]}
+  // 精算済 → 精算書を自動作成/更新し、出金伝票(type=settlement)を作成/更新(金額=伝票合計・日付=精算日・口座=精算口座)。
+  // 未精算に戻す → 出金伝票を削除し status を戻す(精算書は承認待ちとして残す)。まとめ精算書に属する伝票は扱えない(立替タブで)。
+  function applyVoucherSettlement(data, e, block) {
+    if (!e || e.type !== 'expense' || e.payment !== 'advance' || !e.advance) throw new Error('立替の支出ではありません');
+    if (!byId(data.entries, e.id)) throw new Error('伝票が帳簿に入っていません');
+    const mode = voucherSettlementMode(data, e);
+    if (mode === 'multi') throw new Error('この立替はまとめ精算書に含まれています。精算は「立替」タブで扱います');
+    block = block || {};
+    const wantSettled = block.status === 'settled';
+    const touched = wantSettled || !!block.formIssued || (block.approvals || []).some(a => a && a.checked);
+    let s = mode === 'single' ? byId(data.advances.settlements, e.advance.settlementId) : null;
+    if (!s && !touched) return null;
+    if (wantSettled) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(block.settledDate || '')) throw new Error('精算日を入力してください');
+      if (!byId(data.bankAccounts, block.settledBankAccountId)) throw new Error('精算口座を選んでください');
+      if (voucherTotal(e) <= 0) throw new Error('精算金額が 0 円以下です');
+    }
+    if (!s) {
+      const roster = (data.advancePeople || []).find(x => x.name === e.advance.person);
+      s = { id: uid('s'), no: nextSettlementNo(data), person: e.advance.person, affiliation: roster ? (roster.affiliation || '') : '', requestDate: todayStr(), entryIds: [e.id], createdAt: todayStr(), period: null, approvals: defaultApprovals(data), settledDate: null, settledBankAccountId: null, payoutEntryId: null, formIssued: false };
+      data.advances.settlements.push(s);
+      e.advance.settlementId = s.id;
+    }
+    s.person = e.advance.person;
+    s.formIssued = !!block.formIssued;
+    if (Array.isArray(block.approvals)) {
+      s.approvals = s.approvals.map((a, i) => {
+        const b = block.approvals.find(x => x && x.role === a.role) || block.approvals[i];
+        if (!b) return a;
+        const ch = !!b.checked;
+        return { role: a.role, checked: ch, date: ch ? (a.checked && a.date ? a.date : todayStr()) : null };
+      });
+    }
+    s.period = settlementPeriod(data, s);
+    if (wantSettled) {
+      const p = payoutOf(data, s);
+      if (s.settledDate && p) {
+        // 精算済のまま編集: 出金伝票を伝票合計・精算日・口座に合わせる
+        p.date = block.settledDate; p.bankAccountId = block.settledBankAccountId; p.amount = voucherTotal(e); p.desc = '立替精算 ' + s.person + '(No.' + s.no + ')';
+        s.settledDate = block.settledDate; s.settledBankAccountId = block.settledBankAccountId;
+        e.advance.status = 'settled'; e.advance.settledDate = block.settledDate; e.advance.settledBankAccountId = block.settledBankAccountId;
+      } else {
+        if (s.settledDate) removePayout_(data, s);   // 出金伝票が無いのに精算済(取り込み不備)→ 作り直す
+        e.advance.status = 'unsettled';
+        recordSettlement(data, s.id, block.settledBankAccountId, block.settledDate);
+      }
+    } else if (s.settledDate || e.advance.status === 'settled') {
+      removePayout_(data, s);
+      e.advance.status = 'unsettled'; e.advance.settledDate = null; e.advance.settledBankAccountId = null;
+    }
+    return s;
+  }
+  // 立替でなくなった/削除する伝票に付いていた 1伝票=1精算書 を片付ける(出金伝票と精算書を消す)。まとめ精算書なら何もしない(false)
+  function detachVoucherSettlement(data, e) {
+    if (voucherSettlementMode(data, e) !== 'single') return false;
+    const s = byId(data.advances.settlements, e.advance.settlementId);
+    removePayout_(data, s);
+    data.advances.settlements = data.advances.settlements.filter(x => x !== s);
+    e.advance.settlementId = null; e.advance.status = 'unsettled'; e.advance.settledDate = null; e.advance.settledBankAccountId = null;
+    return true;
+  }
   // 精算を記録: 口座から立替者への出金 1 件を生成し、該当行を精算済にする(データを直接変更)
   function recordSettlement(data, settlementId, bankAccountId, date) {
     const s = byId(data.advances.settlements, settlementId);
@@ -963,7 +1045,7 @@ var Calc = (function () {
       if (Array.isArray(e.lines)) e.lines = e.lines.filter(l => l && typeof l === 'object').map(l => Object.assign(l, { id: str(l.id), fundId: str(l.fundId) || 'general', accountId: str(l.accountId), detailId: l.detailId ? str(l.detailId) : null, desc: str(l.desc) }));
       return e;
     });
-    d.advances.settlements = d.advances.settlements.filter(x => x && typeof x === 'object').map(s => Object.assign(s, { id: str(s.id), no: str(s.no), person: str(s.person), entryIds: Array.isArray(s.entryIds) ? s.entryIds.map(str) : [], approvals: Array.isArray(s.approvals) ? s.approvals.filter(a => a && typeof a === 'object').map(a => ({ role: str(a.role), checked: !!a.checked, date: a.date ? str(a.date) : null })) : [], settledDate: s.settledDate ? str(s.settledDate) : null, requestDate: str(s.requestDate) || str(s.createdAt), affiliation: str(s.affiliation) }));
+    d.advances.settlements = d.advances.settlements.filter(x => x && typeof x === 'object').map(s => Object.assign(s, { id: str(s.id), no: str(s.no), person: str(s.person), entryIds: Array.isArray(s.entryIds) ? s.entryIds.map(str) : [], approvals: Array.isArray(s.approvals) ? s.approvals.filter(a => a && typeof a === 'object').map(a => ({ role: str(a.role), checked: !!a.checked, date: a.date ? str(a.date) : null })) : [], settledDate: s.settledDate ? str(s.settledDate) : null, settledBankAccountId: s.settledBankAccountId ? str(s.settledBankAccountId) : null, payoutEntryId: s.payoutEntryId ? str(s.payoutEntryId) : null, formIssued: !!s.formIssued, requestDate: str(s.requestDate) || str(s.createdAt), affiliation: str(s.affiliation) }));
     d.reconciliations = d.reconciliations.filter(x => x && typeof x === 'object').map(r => Object.assign(r, { id: str(r.id), bankAccountId: str(r.bankAccountId), date: str(r.date), bankBalance: toInt(r.bankBalance), bookBalance: toInt(r.bookBalance), diff: toInt(r.diff), memo: str(r.memo) }));
     d.org.name = str(d.org.name); d.org.fiscalYearLabel = str(d.org.fiscalYearLabel); d.org.startDate = str(d.org.startDate) || '2026-04-01'; d.org.endDate = str(d.org.endDate) || '2027-03-31';
     d.meta = Object.assign({ createdAt: '', updatedAt: '' }, obj(d.meta));
@@ -991,7 +1073,7 @@ var Calc = (function () {
     SCHEMA_VERSION, linesOf, voucherTotal, migrateEntry, nextVoucherNo, voucherAccountsLabel, detailName,
     actuals, bankBalances, bankTotal, accountName, bankName, fundName, unsettledAdvances, advancePeople,
     fundReport, allCarryover, integrity, monthlyMatrix, warnings,
-    nextSettlementNo, settlementTotal, settlementPeriod, recordSettlement,
+    nextSettlementNo, settlementTotal, settlementPeriod, recordSettlement, defaultApprovals, voucherSettlementMode, payoutOf, applyVoucherSettlement, detachVoucherSettlement,
     rollover, copyBudgetFrom, entriesCSV, normalize
   };
 })();

@@ -223,16 +223,20 @@ var UI = (function () {
   const App = {
     tabs: [], current: null,
     register(tab) { this.tabs.push(tab); },
-    show(id, param) {
+    show(id, param, opts) {
       const t = this.tabs.find(x => x.id === id); if (!t) return;
       this.current = id; this.param = param;
       document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.id === id));
+      // 再描画(refresh)ではスクロール位置を保つ。iframe(クラウド版の HtmlService)内でも document.scrollingElement が効く
+      const se = document.scrollingElement || document.documentElement;
+      const keep = !!(opts && opts.keepScroll);
+      const y = se.scrollTop;
       const main = clear(document.getElementById('main'));
       try { t.render(main, param); } catch (e) { console.error(e); main.appendChild(el('div.note.error', '画面の表示でエラーが起きました: ' + e.message)); }
-      window.scrollTo({ top: 0 });
-      location.hash = id;
+      if (keep) se.scrollTop = y; else window.scrollTo({ top: 0 });
+      if (location.hash !== '#' + id) { try { history.replaceState(null, '', '#' + id); } catch (e) { location.hash = id; } }
     },
-    refresh() { if (this.current) this.show(this.current, this.param); },
+    refresh() { if (this.current) this.show(this.current, this.param, { keepScroll: true }); },
     renderTabs() {
       const nav = clear(document.getElementById('tabs'));
       const warns = Calc.warnings(Store.data);

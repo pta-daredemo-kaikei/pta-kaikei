@@ -29,7 +29,7 @@ const Sample = new Function('Calc', 'document', extract('sample.js') + '\nreturn
 let passed = 0, failed = 0;
 async function test(name, fn) {
   try { await fn(); passed++; console.log('  ok   ' + name); }
-  catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
+  catch (e) { failed++; console.log("  FAIL " + name + "\n       " + (e && e.message) + (process.env.TRACE ? "\n" + e.stack : "")); }
 }
 
 // 配布物の自己検査: 外部参照ゼロ
@@ -218,6 +218,94 @@ await test('立替精算: 二重精算・精算日空欄・口座なし・支払
   Object.assign(d3.entries.find(e => e.id === 'e2'), { payment: 'bank', bankAccountId: 'cash', advance: null });
   assert.throws(() => Calc.recordSettlement(d3, 's1', 'b1', '2026-06-01'), /立替の支出ではありません/);
   assert.equal(Calc.integrity(d3).ok, true);
+});
+await test('伝票内で精算(1伝票=1精算書): 精算済 → 精算書自動作成・出金 1 件・整合一致、再保存で出金が伝票合計・精算日・口座に追随', () => {
+  const { d } = fixture();
+  const e2 = d.entries.find(e => e.id === 'e2');
+  assert.equal(Calc.voucherSettlementMode(d, e2), 'none');
+  // 未精算のまま何もチェックしなければ精算書は作らない
+  assert.equal(Calc.applyVoucherSettlement(d, e2, { status: 'unsettled', formIssued: false, approvals: Calc.defaultApprovals(d) }), null);
+  assert.equal(d.advances.settlements.length, 0);
+  const before = Calc.bankBalances(d).b1.balance; const cashBefore = Calc.bankBalances(d).cash.balance;
+  const appr = Calc.defaultApprovals(d).map(a => ({ role: a.role, checked: true }));
+  const s = Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-25', settledBankAccountId: 'b1', formIssued: true, approvals: appr });
+  assert.equal(d.advances.settlements.length, 1); assert.deepEqual(s.entryIds, ['e2']); assert.equal(s.no, '2026-001'); assert.equal(s.formIssued, true);
+  assert.ok(s.approvals.every(a => a.checked && a.date));
+  assert.equal(Calc.voucherSettlementMode(d, e2), 'single');
+  assert.equal(e2.advance.status, 'settled'); assert.equal(e2.advance.settlementId, s.id);
+  const payouts = () => d.entries.filter(e => e.type === 'settlement');
+  assert.equal(payouts().length, 1); assert.equal(payouts()[0].amount, 58900); assert.equal(payouts()[0].id, s.payoutEntryId);
+  assert.equal(Calc.bankBalances(d).b1.balance, before - 58900);
+  assert.equal(Calc.unsettledAdvances(d).total, 0);
+  assert.equal(Calc.integrity(d).ok, true);
+  // 精算済のまま金額・精算日・口座を変えて再保存 → 出金伝票が追随(増えない)
+  e2.amount = 60000;   // fixture は v1 形式(ヘッダに金額)
+  Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-30', settledBankAccountId: 'cash', formIssued: true, approvals: appr });
+  assert.equal(payouts().length, 1); assert.equal(payouts()[0].amount, 60000); assert.equal(payouts()[0].date, '2026-06-30'); assert.equal(payouts()[0].bankAccountId, 'cash');
+  assert.equal(s.settledDate, '2026-06-30'); assert.equal(e2.advance.settledBankAccountId, 'cash');
+  assert.equal(Calc.bankBalances(d).b1.balance, before); assert.equal(Calc.bankBalances(d).cash.balance, cashBefore - 60000);
+  assert.equal(Calc.integrity(d).ok, true);
+  assert.equal(d.advances.settlements.length, 1, '精算書は増えない');
+  // normalize を通しても formIssued / payoutEntryId が残る
+  const n = Calc.normalize(JSON.parse(JSON.stringify(d)));
+  assert.equal(n.advances.settlements[0].formIssued, true); assert.equal(n.advances.settlements[0].payoutEntryId, s.payoutEntryId);
+});
+await test('伝票内で精算: 未精算に戻す → 出金伝票が消え status が戻る(精算書は承認待ちで残る)、立替でなくなったら精算書ごと片付く', () => {
+  const { d } = fixture();
+  const e2 = d.entries.find(e => e.id === 'e2');
+  const before = Calc.bankBalances(d).b1.balance;
+  const s = Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-06-25', settledBankAccountId: 'b1', formIssued: true, approvals: [] });
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 1);
+  Calc.applyVoucherSettlement(d, e2, { status: 'unsettled', settledDate: '2026-06-25', settledBankAccountId: 'b1', formIssued: true, approvals: [] });
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 0);
+  assert.equal(e2.advance.status, 'unsettled'); assert.equal(e2.advance.settledDate, null); assert.equal(e2.advance.settlementId, s.id);
+  assert.equal(s.settledDate, null); assert.equal(s.payoutEntryId, null);
+  assert.equal(d.advances.settlements.length, 1, '精算書は承認待ちとして残る');
+  assert.equal(Calc.bankBalances(d).b1.balance, before);
+  assert.equal(Calc.unsettledAdvances(d).total, 58900);
+  assert.equal(Calc.integrity(d).ok, true);
+  // 精算日空欄 / 口座なしは拒否(データは変わらない)
+  assert.throws(() => Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '', settledBankAccountId: 'b1' }), /精算日/);
+  assert.throws(() => Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-07-01', settledBankAccountId: 'nope' }), /口座/);
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 0);
+  // もう一度精算済 → 同じ精算書で出金 1 件
+  Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-07-01', settledBankAccountId: 'b1' });
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 1); assert.equal(d.advances.settlements.length, 1);
+  // 支払手段を口座に変える(立替でなくなる)前に detach → 出金伝票・精算書とも消える
+  assert.equal(Calc.detachVoucherSettlement(d, e2), true);
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 0); assert.equal(d.advances.settlements.length, 0); assert.equal(e2.advance.settlementId, null);
+  Object.assign(e2, { payment: 'bank', bankAccountId: 'b1', advance: null });
+  assert.equal(Calc.integrity(d).ok, true);
+});
+await test('伝票内の精算と立替タブのまとめ精算の併存: まとめ精算書に属する伝票は伝票側から扱えない(multi)、両方の出金で整合一致', () => {
+  const { d } = fixture();
+  const e2 = d.entries.find(e => e.id === 'e2');
+  const mk = (id, amt) => { const x = JSON.parse(JSON.stringify(e2)); x.id = id; x.no = 'V-00' + id.slice(1); x.date = '2026-07-0' + id.slice(-1); x.lines = undefined; x.amount = amt; x.advance = { person: 'A', status: 'unsettled', settledDate: null, settledBankAccountId: null, settlementId: null }; return x; };
+  d.entries.push(mk('x5', 1000), mk('x6', 2000));
+  // 立替タブ: e5+e6 をまとめて 1 精算書 → 精算を記録
+  const sm = { id: 'sm', no: Calc.nextSettlementNo(d), person: 'A', entryIds: ['x5', 'x6'], createdAt: '2026-07-10', approvals: Calc.defaultApprovals(d).map(a => Object.assign(a, { checked: true, date: '2026-07-10' })), settledDate: null, settledBankAccountId: null };
+  d.advances.settlements.push(sm);
+  d.entries.find(e => e.id === 'x5').advance.settlementId = 'sm'; d.entries.find(e => e.id === 'x6').advance.settlementId = 'sm';
+  Calc.recordSettlement(d, 'sm', 'b1', '2026-07-11');
+  const e5 = d.entries.find(e => e.id === 'x5');
+  assert.equal(Calc.voucherSettlementMode(d, e5), 'multi');
+  assert.throws(() => Calc.applyVoucherSettlement(d, e5, { status: 'unsettled' }), /まとめ精算書/);
+  assert.equal(Calc.detachVoucherSettlement(d, e5), false, 'まとめ精算書は detach しない');
+  // 伝票側: e2 を単独で精算
+  const s1 = Calc.applyVoucherSettlement(d, e2, { status: 'settled', settledDate: '2026-07-12', settledBankAccountId: 'b1' });
+  assert.equal(s1.no, '2026-002');
+  assert.equal(d.entries.filter(e => e.type === 'settlement').length, 2);
+  assert.equal(Calc.unsettledAdvances(d).total, 0);
+  assert.equal(Calc.integrity(d).ok, true);
+  // まとめ精算を取り消しても単独精算は無事
+  d.entries = d.entries.filter(e => e.id !== sm.payoutEntryId);
+  for (const id of sm.entryIds) { const e = d.entries.find(x => x.id === id); e.advance.status = 'unsettled'; e.advance.settledDate = null; e.advance.settledBankAccountId = null; }
+  sm.settledDate = null; sm.payoutEntryId = null;
+  assert.equal(Calc.voucherSettlementMode(d, e2), 'single'); assert.equal(e2.advance.status, 'settled');
+  assert.equal(Calc.unsettledAdvances(d).total, 3000);
+  assert.equal(Calc.integrity(d).ok, true);
+  // 二重精算の防止: 単独精算済の e2 を別の精算書に入れようとすると拒否
+  assert.match(Calc.settlementEligibility(d, e2, 'other'), /精算済み/);
 });
 await test('年度繰越: 年度表示の再生成(西暦/和暦)・繰越金科目のない特別会計・未精算の精算書の引継ぎ', () => {
   const { d } = fixture();

@@ -4,10 +4,7 @@ var TabAdvance = (function () {
   const { el, select, field, fmt, toast, confirm, App } = UI;
   const openPeople = new Set();
 
-  function defaultApprovals(d) {
-    const rn = d.org.roleNames || {};
-    return [{ role: rn.accountants || '会計', checked: false, date: null }, { role: rn.chair || '会長', checked: false, date: null }];
-  }
+  const defaultApprovals = (d) => Calc.defaultApprovals(d);
 
   function render(main) {
     const d = Store.data;
@@ -63,7 +60,7 @@ var TabAdvance = (function () {
       ]));
     }
     main.appendChild(el('div.panel', [
-      el('div.panel-head', [el('h2', '立替精算書'), el('span.muted', '承認欄をチェック → 「精算を記録」で口座からの出金が自動で 1 件作られます')]),
+      el('div.panel-head', [el('h2', '立替精算書'), el('span.muted', '承認欄をチェック → 「精算を記録」で口座からの出金が自動で 1 件作られます。1 伝票だけの精算書は「日々の記録」の伝票フォーム(精算ブロック)からも扱えます(同じデータ)')]),
       ss.length ? el('div.tbl-wrap', el('table.tbl', [el('thead', el('tr', [el('th', 'No'), el('th', '立替者'), el('th', '対象期間'), el('th.num', '明細'), el('th.num', '合計'), el('th', '承認'), el('th', '状態'), el('th', '')])), sb])) : el('div.empty', '精算書はまだありません')
     ]));
   }
@@ -94,7 +91,7 @@ var TabAdvance = (function () {
         const ids = entries.filter(e => checks.get(e.id)).map(e => e.id);
         if (!ids.length) { toast('明細を 1 件以上選んでください', 'error'); return false; }
         const roster = (d.advancePeople || []).find(x => x.name === p.person);
-        const s = { id: Calc.uid('s'), no: Calc.nextSettlementNo(d), person: p.person, affiliation: roster ? (roster.affiliation || '') : '', requestDate: Calc.todayStr(), entryIds: ids, createdAt: Calc.todayStr(), period: null, approvals: defaultApprovals(d), settledDate: null, settledBankAccountId: null };
+        const s = { id: Calc.uid('s'), no: Calc.nextSettlementNo(d), person: p.person, affiliation: roster ? (roster.affiliation || '') : '', requestDate: Calc.todayStr(), entryIds: ids, createdAt: Calc.todayStr(), period: null, approvals: defaultApprovals(d), settledDate: null, settledBankAccountId: null, payoutEntryId: null, formIssued: false };
         s.period = Calc.settlementPeriod(d, s);
         for (const id of ids) { const e = Calc.byId(d.entries, id); if (Calc.settlementEligibility(d, e, null)) { toast('選んだ明細に精算できないものがあります', 'error'); return false; } }
         d.advances.settlements.push(s);

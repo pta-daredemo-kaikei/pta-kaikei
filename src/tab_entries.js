@@ -7,6 +7,7 @@ var TabEntries = (function () {
   let editingId = null;
   const expanded = new Set();
   let filter = { month: '', q: '', accountId: '', type: '' };
+  const TYPE_FILTER = Object.assign({}, TYPE, { 'advance-unsettled': '立替(未精算のみ)' });
 
   // 科目プルダウン(区分で optgroup。区分内はよく使う順)
   function accountSelect(d, fundId, side, value, attrs) {
@@ -54,8 +55,20 @@ var TabEntries = (function () {
     const settled = editing && editing.advance && editing.advance.status === 'settled';
     const inSettlement = editing && editing.advance && editing.advance.settlementId ? Calc.byId(d.advances.settlements, editing.advance.settlementId) : null;
     if (editing && editing.advance && editing.advance.settlementId && !inSettlement && !settled) { editing.advance.settlementId = null; e.advance.settlementId = null; Store.commit({ silent: true }); }  // 孤立した精算書 id を掃除
-    // 精算書に含まれている立替は伝票単位でロック(日付・金額・支払手段・明細行の追加削除も不可)
-    const locked = !!(settled || inSettlement);
+    // まとめ精算書(複数伝票を 1 精算書)に含まれている立替は伝票単位でロック(日付・金額・支払手段・明細行の追加削除も不可)。
+    // 1伝票=1精算書(伝票フォームで精算したもの)はロックせず、保存時に出金伝票を伝票合計に追随させる
+    const stlMode = editing ? Calc.voucherSettlementMode(d, editing) : 'none';
+    const blockRO = stlMode === 'multi' || (settled && stlMode === 'none');
+    const locked = blockRO;
+    const single = stlMode === 'single' ? inSettlement : null;
+    const defaultBank = (d.bankAccounts.find(b => b.kind !== 'cash') || d.bankAccounts[0] || {}).id;
+    const stl = {
+      status: settled ? 'settled' : 'unsettled',
+      settledDate: (editing && editing.advance && editing.advance.settledDate) || Calc.todayStr(),
+      settledBankAccountId: (editing && editing.advance && editing.advance.settledBankAccountId) || defaultBank,
+      formIssued: single ? !!single.formIssued : false,
+      approvals: (single ? single.approvals : Calc.defaultApprovals(d)).map(a => ({ role: a.role, checked: !!a.checked, date: a.date || null }))
+    };
     const isSettlement = editing && editing.type === 'settlement';
     if (e.type === 'expense' && e.payment === 'none') { e.payment = 'bank'; e.bankAccountId = e.bankAccountId || (d.bankAccounts[0] || {}).id; }
     const box = el('div.panel');
@@ -120,13 +133,13 @@ var TabEntries = (function () {
       grid.appendChild(field('日付', el('input', { type: 'date', value: e.date, disabled: locked && !isSettlement, onChange: ev => e.date = ev.target.value })));
       if (isSettlement) {
         box.appendChild(el('div.panel-head', [el('h2', '伝票の編集(立替精算 ' + (e.no || '') + ')'), el('button.btn.small', { type: 'button', onClick: () => { editingId = null; App.refresh(); } }, '編集をやめる')]));
-        box.appendChild(el('div.note', '立替精算で自動作成された出金です。内容の変更は「立替」タブで精算を取り消してから行ってください。日付とメモだけ変更できます。'));
+        box.appendChild(el('div.note', '立替精算で自動作成された出金です。金額・口座・精算日は、元の立替伝票の「精算」ブロック(1 伝票の精算)または「立替」タブ(まとめ精算)で変えてください。ここではメモだけ変更できます。'));
         grid.appendChild(field('メモ', el('input', { type: 'text', value: e.memo || '', onChange: ev => e.memo = ev.target.value }), { wide: true }));
         box.appendChild(grid);
         box.appendChild(el('div.row', { style: { marginTop: '12px', justifyContent: 'flex-end' } }, el('button.btn.primary', { type: 'button', onClick: () => { Object.assign(editing, { date: e.date, memo: e.memo }); Store.commit(); editingId = null; App.refresh(); } }, '保存')));
         return;
       }
-      if (inSettlement && !settled) box.appendChild(el('div.note.warn', '精算書 No.' + inSettlement.no + ' に含まれています。日付・金額・支払手段・明細行を変えるには、先に「立替」タブで精算書を削除してください。'));
+      if (blockRO && inSettlement) box.appendChild(el('div.note.warn', 'まとめ精算書 No.' + inSettlement.no + ' に含まれています。日付・金額・支払手段・明細行・精算の変更は「立替」タブで行ってください(精算書の削除または精算の取り消し)。'));
       // 種別(お金の向き)はセグメントで
       const setType = (t) => {
         e.type = t;
@@ -168,9 +181,26 @@ var TabEntries = (function () {
           const people = Array.from(new Set(roster.map(p => p.name).concat(Calc.advancePeople(d))));
           const inp = el('input', { type: 'text', value: e.advance.person || '', placeholder: roster.length ? '名簿から選ぶか入力' : '例: 立替者A(科目マスターの名簿にも登録できます)', list: 'advance-people', onChange: ev => { e.advance.person = ev.target.value.trim(); const m = roster.find(p => p.name === e.advance.person); e.advance.personId = m ? m.id : null; }, disabled: locked });
           grid.appendChild(field('立替者', [inp, el('datalist#advance-people', people.map(p => el('option', { value: p })))]));
-          if (settled) grid.appendChild(field('精算状況', el('div', [UI.badge('精算済', 'ok'), ' ', editing.advance.settledDate, ' ', Calc.bankName(d, editing.advance.settledBankAccountId)])));
-          else if (inSettlement) grid.appendChild(field('精算状況', el('div', [UI.badge('精算書 No.' + inSettlement.no + ' 作成済', 'info')])));
-          else grid.appendChild(field('精算状況', el('div', UI.badge('未精算', 'warn'))));
+          if (blockRO) {
+            // まとめ精算書に属する(または精算書の無い精算済): 読み取り専用 + 立替タブへ
+            grid.appendChild(field('精算', el('div.row', { style: { gap: '8px', alignItems: 'center' } }, [
+              settled ? [UI.badge('精算済', 'ok'), el('span', editing.advance.settledDate + ' ' + Calc.bankName(d, editing.advance.settledBankAccountId))] : UI.badge('精算書 No.' + (inSettlement ? inSettlement.no : '?') + ' 作成済(承認待ち)', 'info'),
+              inSettlement ? el('span.muted', 'まとめ精算書 No.' + inSettlement.no + '(' + inSettlement.entryIds.length + ' 伝票)') : null,
+              el('button.btn.small', { type: 'button', onClick: () => App.show('advance') }, '立替タブで扱う')
+            ]), { wide: true }));
+          } else {
+            grid.appendChild(field('精算', seg('seg-settle', [{ value: 'unsettled', label: '未精算', hint: 'まだ立替者に払っていない' }, { value: 'settled', label: '精算済', hint: '口座から立替者へ支払った(出金伝票が自動で作られます)' }], stl.status, (v) => { stl.status = v; draw(); })));
+            if (stl.status === 'settled') {
+              grid.appendChild(field('精算日', el('input.settle-date', { type: 'date', value: stl.settledDate, onChange: ev => stl.settledDate = ev.target.value })));
+              grid.appendChild(field('精算口座', select(d.bankAccounts.map(b => ({ value: b.id, label: b.name })), stl.settledBankAccountId, { class: 'settle-bank', onChange: ev => stl.settledBankAccountId = ev.target.value })));
+            }
+            const checks = el('div.row', { style: { gap: '14px', flexWrap: 'wrap' } }, [
+              el('label.check', [el('input.settle-form', { type: 'checkbox', checked: stl.formIssued, onChange: ev => stl.formIssued = ev.target.checked }), '精算書を作成した']),
+              stl.approvals.map(a => el('label.check', [el('input.settle-approve', { type: 'checkbox', checked: a.checked, onChange: ev => { a.checked = ev.target.checked; } }), '承認を受けた(' + a.role + ')']))
+            ]);
+            grid.appendChild(field('精算書・承認', checks, { wide: true, hint: single ? '精算書 No.' + single.no + '(印刷・まとめ精算は「立替」タブ)' : '保存すると、この伝票 1 枚の精算書が自動で作られます(精算済にしたとき、またはチェックを付けたとき。No は自動)' }));
+            if (stl.status === 'settled' && stl.approvals.some(a => !a.checked)) grid.appendChild(el('div.inline-reason', { style: { gridColumn: '1 / -1' } }, stl.approvals.filter(a => !a.checked).map(a => '「' + a.role + '」').join('と') + 'の承認が未チェックです(保存はできます)'));
+          }
         }
         grid.appendChild(field('摘要(相手先・用件)', el('input', { type: 'text', value: e.desc || '', placeholder: '例: ○○ストア 運動会の買い出し', onChange: ev => e.desc = ev.target.value }), { wide: true }));
         grid.appendChild(field('領収書', el('label.check', [el('input', { type: 'checkbox', checked: e.receipt !== false, onChange: ev => e.receipt = ev.target.checked }), 'あり'])));
@@ -188,16 +218,17 @@ var TabEntries = (function () {
       // 不完全な伝票: 未選択(選択肢に無い)の科目・内訳・口座を赤枠で示す
       if (inc) box.querySelectorAll('select.line-account, select.line-detail, select.line-fund, select.voucher-bank').forEach(sel => { if (!sel.value && !sel.disabled) sel.classList.add('invalid'); });
       box.appendChild(el('div.row', { style: { marginTop: '12px', justifyContent: 'flex-end' } }, [
-        editing ? el('button.btn.danger', { type: 'button', disabled: locked, title: settled ? '精算済の立替は削除できません(先に精算を取り消してください)' : inSettlement ? '精算書に含まれているため削除できません(先に精算書を削除してください)' : '', onClick: async () => { if (await confirm('この伝票を削除しますか?', { danger: true, okLabel: '削除' })) { d.entries = d.entries.filter(x => x.id !== editing.id); Store.commit(); editingId = null; App.refresh(); } } }, '削除') : null,
-        el('button.btn.primary', { type: 'button', onClick: () => save(d, e, editing, box) }, editing ? '保存' : '登録する')
+        editing ? el('button.btn.danger', { type: 'button', disabled: locked, title: locked ? 'まとめ精算書に含まれているため削除できません(先に「立替」タブで精算書を削除してください)' : '', onClick: async () => { if (await confirm(single ? 'この伝票を削除しますか?' + (settled ? ' 精算の出金伝票と精算書 No.' + single.no + ' も削除されます。' : ' 精算書 No.' + single.no + ' も削除されます。') : 'この伝票を削除しますか?', { danger: true, okLabel: '削除' })) { Calc.detachVoucherSettlement(d, editing); d.entries = d.entries.filter(x => x.id !== editing.id); Store.commit(); editingId = null; App.refresh(); } } }, '削除') : null,
+        el('button.btn.primary', { type: 'button', onClick: () => save(d, e, editing, box, blockRO ? null : stl) }, editing ? '保存' : '登録する')
       ]));
     };
     draw();
     return box;
   }
 
-  function save(d, e, editing, box) {
-    const lockedNow = editing && editing.advance && (editing.advance.status === 'settled' || editing.advance.settlementId);
+  function save(d, e, editing, box, stl) {
+    const modeNow = editing ? Calc.voucherSettlementMode(d, editing) : 'none';
+    const lockedNow = editing && editing.advance && (modeNow === 'multi' || (editing.advance.status === 'settled' && modeNow === 'none'));
     if (lockedNow) {
       // 伝票単位のロック: 日付・種別・支払手段・立替者・明細行は元のまま(摘要・メモ・領収書だけ変更可)
       e.lines = JSON.parse(JSON.stringify(editing.lines || Calc.linesOf(editing))); e.payment = editing.payment; e.type = editing.type; e.date = editing.date; e.advance = JSON.parse(JSON.stringify(editing.advance));
@@ -241,9 +272,23 @@ var TabEntries = (function () {
       e.toBankAccountId = null;
       e.amount = Calc.sum(e.lines, l => l.amount);
     }
+    // 精算ブロックの入力検査(データを変える前に)
+    const useStl = !lockedNow && e.payment === 'advance' && stl;
+    if (useStl && stl.status === 'settled') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(stl.settledDate || '')) { toast('精算日を入力してください', 'error'); return; }
+      if (!Calc.byId(d.bankAccounts, stl.settledBankAccountId)) { toast('精算口座を選んでください', 'error'); return; }
+      if (stl.settledDate < e.date) toast('精算日が立替日より前です', 'error', 3500);
+    }
     if (!Calc.inPeriod(e.date, d.org)) toast('会計期間(' + d.org.startDate + '〜' + d.org.endDate + ')の外の日付です', 'error', 3500);
-    if (editing) { Object.assign(editing, e); toast('保存しました', 'ok'); }
-    else { e.id = Calc.uid('e'); e.no = Calc.nextVoucherNo(d); d.entries.push(e); toast('伝票 ' + e.no + ' を登録しました', 'ok'); }
+    // 立替でなくなった伝票に 1伝票=1精算書 が付いていたら、出金伝票・精算書ごと片付ける
+    if (editing && editing.payment === 'advance' && e.payment !== 'advance') Calc.detachVoucherSettlement(d, editing);
+    let target;
+    if (editing) { Object.assign(editing, e); target = editing; toast('保存しました', 'ok'); }
+    else { e.id = Calc.uid('e'); e.no = Calc.nextVoucherNo(d); d.entries.push(e); target = e; toast('伝票 ' + e.no + ' を登録しました', 'ok'); }
+    if (useStl) {
+      try { const s = Calc.applyVoucherSettlement(d, target, stl); if (s && stl.status === 'settled') toast('精算を記録しました(精算書 No.' + s.no + '・出金伝票を自動作成)', 'ok', 3500); }
+      catch (err) { toast(err.message, 'error', 4000); }
+    }
     Store.commit(); editingId = null; App.refresh();
   }
 
@@ -251,7 +296,8 @@ var TabEntries = (function () {
   function filtered(d) {
     let list = d.entries.slice();
     if (filter.month) list = list.filter(e => (e.date || '').startsWith(filter.month));
-    if (filter.type) list = list.filter(e => e.type === filter.type);
+    if (filter.type === 'advance-unsettled') list = list.filter(e => e.payment === 'advance' && e.advance && e.advance.status !== 'settled');
+    else if (filter.type) list = list.filter(e => e.type === filter.type);
     if (filter.accountId) list = list.filter(e => Calc.linesOf(e).some(l => l.accountId === filter.accountId));
     if (filter.q) {
       const q = filter.q.toLowerCase();
@@ -267,18 +313,37 @@ var TabEntries = (function () {
     const accOpts = Calc.sortByOrder(d.accountsChart).map(a => ({ value: a.id, label: Calc.fundName(d, a.fundId) + ' / ' + a.name }));
     const filters = el('div.row', [
       select([{ value: '', label: 'すべての月' }].concat(months.map(m => ({ value: m.key, label: m.year + '年' + m.label }))), filter.month, { onChange: ev => { filter.month = ev.target.value; App.refresh(); } }),
-      select([{ value: '', label: 'すべての種別' }].concat(Object.keys(TYPE).map(k => ({ value: k, label: TYPE[k] }))), filter.type, { onChange: ev => { filter.type = ev.target.value; App.refresh(); } }),
+      select([{ value: '', label: 'すべての種別' }].concat(Object.keys(TYPE_FILTER).map(k => ({ value: k, label: TYPE_FILTER[k] }))), filter.type, { class: 'filter-type', onChange: ev => { filter.type = ev.target.value; App.refresh(); } }),
       select([{ value: '', label: 'すべての科目' }].concat(accOpts), filter.accountId, { onChange: ev => { filter.accountId = ev.target.value; App.refresh(); } }),
       (() => { const i = el('input', { type: 'search', value: filter.q, placeholder: '検索(摘要・科目・立替者・金額・伝票No)', style: { width: '220px' } }); i.addEventListener('change', () => { filter.q = i.value; App.refresh(); }); return i; })(),
       el('button.btn.small', { type: 'button', onClick: () => { Store.downloadText(Calc.entriesCSV(d, list.slice().reverse()), (d.org.name || 'PTA') + '_' + d.org.fiscalYearLabel + '_記録一覧.csv', 'text/csv'); } }, 'CSV書き出し(行単位)')
     ]);
     const tb = el('tbody');
+    // 1伝票=1精算書 の出金伝票は独立行にせず、元の立替伝票の下に従属行で出す(元の伝票が一覧に出ているとき。種別フィルタ「立替精算」のときは独立行)
+    const payoutParent = new Map();
+    for (const s of d.advances.settlements) if (s.entryIds.length === 1) { const p = Calc.payoutOf(d, s); if (p) payoutParent.set(p.id, s.entryIds[0]); }
+    const listIds = new Set(list.map(e => e.id));
+    let shown = 0;
+    const linesRow = (e, ls) => el('tr.detail.lines', el('td', { colspan: 9 }, el('table.tbl.compact', [
+      el('thead', el('tr', [el('th', '#'), el('th', '会計区分'), el('th', '科目'), el('th', '内訳項目'), el('th.num', '金額'), el('th', '行摘要')])),
+      el('tbody', ls.map((l, i) => el('tr', [el('td.num.muted', String(i + 1)), el('td', Calc.fundName(d, l.fundId)), el('td', Calc.accountName(d, l.accountId)), el('td.muted', Calc.detailName(d, l.detailId)), el('td.num', fmt(l.amount)), el('td', l.desc || '')]))),
+      el('tfoot', el('tr.total', [el('td', { colspan: 4 }, '伝票合計'), el('td.num', fmt(Calc.voucherTotal(e))), el('td', e.memo ? 'メモ: ' + e.memo : '')]))
+    ])));
     for (const e of list) {
+      if (e.type === 'settlement' && filter.type !== 'settlement' && payoutParent.has(e.id) && listIds.has(payoutParent.get(e.id))) continue;
+      shown++;
       const adv = e.advance;
       const ls = Calc.linesOf(e);
       const open = expanded.has(e.id);
-      tb.appendChild(el('tr.voucher-row' + (e.id === editingId ? '.sel' : ''), { style: { cursor: 'pointer' }, onClick: (ev) => { if (ev.target.closest('button')) return; if (open) expanded.delete(e.id); else expanded.add(e.id); App.refresh(); } }, [
-        el('td.nowrap', [el('span', { style: { marginRight: '4px', color: 'var(--ink-3)' } }, ls.length ? (open ? '▾' : '▸') : ' '), e.date]),
+      const arrow = el('span', { style: { marginRight: '4px', color: 'var(--ink-3)' } }, ls.length ? (open ? '▾' : '▸') : ' ');
+      // 展開/折りたたみは該当行の DOM だけ差し替える(全体を再描画するとスクロール位置が先頭に戻るため)
+      const row = el('tr.voucher-row' + (e.id === editingId ? '.sel' : ''), { style: { cursor: 'pointer' }, onClick: (ev) => {
+        if (ev.target.closest('button') || !ls.length) return;
+        const next = row.nextElementSibling;
+        if (expanded.has(e.id)) { expanded.delete(e.id); if (next && next.classList.contains('lines')) next.remove(); arrow.textContent = '▸'; }
+        else { expanded.add(e.id); row.parentNode.insertBefore(linesRow(e, ls), next); arrow.textContent = '▾'; }
+      } }, [
+        el('td.nowrap', [arrow, e.date]),
         el('td.muted.nowrap', e.no || ''),
         el('td', UI.badge(TYPE[e.type] || e.type, e.type === 'income' ? 'ok' : e.type === 'expense' ? 'warn' : 'info')),
         el('td', [e.desc || '', e.carriedOver ? [' ', UI.badge('前年度から', 'info')] : null]),
@@ -287,21 +352,25 @@ var TabEntries = (function () {
         el('td', e.type === 'transfer' ? '' : e.payment === 'advance' ? ['立替: ' + (adv ? adv.person : ''), ' ', UI.badge(adv && adv.status === 'settled' ? '精算済' : '未精算', adv && adv.status === 'settled' ? 'ok' : 'warn')] : e.payment === 'none' ? el('span.muted', PAY.none) : Calc.bankName(d, e.bankAccountId)),
         el('td', { style: { textAlign: 'center' } }, e.type === 'transfer' || e.type === 'settlement' ? '' : (e.receipt ? '✓' : el('span.muted', '—'))),
         el('td.actions', el('button.btn.small', { type: 'button', onClick: () => { editingId = e.id; App.refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }, '編集'))
-      ]));
-      if (open && ls.length) {
-        const inner = el('table.tbl.compact', [
-          el('thead', el('tr', [el('th', '#'), el('th', '会計区分'), el('th', '科目'), el('th', '内訳項目'), el('th.num', '金額'), el('th', '行摘要')])),
-          el('tbody', ls.map((l, i) => el('tr', [el('td.num.muted', String(i + 1)), el('td', Calc.fundName(d, l.fundId)), el('td', Calc.accountName(d, l.accountId)), el('td.muted', Calc.detailName(d, l.detailId)), el('td.num', fmt(l.amount)), el('td', l.desc || '')]))),
-          el('tfoot', el('tr.total', [el('td', { colspan: 4 }, '伝票合計'), el('td.num', fmt(Calc.voucherTotal(e))), el('td', e.memo ? 'メモ: ' + e.memo : '')]))
-        ]);
-        tb.appendChild(el('tr.detail', el('td', { colspan: 9 }, inner)));
+      ]);
+      tb.appendChild(row);
+      if (open && ls.length) tb.appendChild(linesRow(e, ls));
+      // 精算済の立替: 従属行「↳ 精算 日付 口座 金額」
+      if (adv && adv.status === 'settled' && e.payment === 'advance') {
+        const s = adv.settlementId ? Calc.byId(d.advances.settlements, adv.settlementId) : null;
+        const p = Calc.payoutOf(d, s);
+        const multi = s && s.entryIds.length > 1;
+        tb.appendChild(el('tr.detail.sub', { title: p ? '出金伝票 ' + (p.no || '') : '' }, el('td', { colspan: 9, style: { paddingLeft: '28px' } }, [
+          '↳ 精算 ' + (adv.settledDate || '') + ' ' + Calc.bankName(d, adv.settledBankAccountId) + ' ' + fmt(multi && p ? p.amount : Calc.voucherTotal(e)) + ' 円',
+          s ? el('span.muted', '　精算書 No.' + s.no + (multi ? '(まとめ精算 ' + s.entryIds.length + ' 伝票分の出金)' : '') + (p ? '　出金伝票 ' + (p.no || '') : '')) : null
+        ])));
       }
     }
     const total = { income: 0, expense: 0 };
     for (const e of list) if (total[e.type] !== undefined && !e.carriedOver) total[e.type] += Calc.voucherTotal(e);
     return el('div.panel', [
-      el('div.panel-head', [el('h3', '伝票一覧 ' + list.length + ' 枚'), filters]),
-      el('div.row.muted', { style: { marginBottom: '8px', fontSize: '12.5px' } }, ['表示中の収入 ' + fmt(total.income) + ' 円 ／ 支出 ' + fmt(total.expense) + ' 円', el('span', '行をクリックすると明細行を展開、「編集」で上のフォームに読み込みます')]),
+      el('div.panel-head', [el('h3', '伝票一覧 ' + shown + ' 枚'), filters]),
+      el('div.row.muted', { style: { marginBottom: '8px', fontSize: '12.5px' } }, ['表示中の収入 ' + fmt(total.income) + ' 円 ／ 支出 ' + fmt(total.expense) + ' 円', el('span', '行をクリックすると明細行を展開、「編集」で上のフォームに読み込みます。精算済の立替は下に「↳ 精算」行(出金伝票)が付きます')]),
       list.length ? el('div.tbl-wrap', el('table.tbl.compact', [el('thead', el('tr', [el('th', '日付'), el('th', 'No'), el('th', '種別'), el('th', '摘要'), el('th', '科目'), el('th.num', '合計'), el('th', '支払手段・口座'), el('th', '領収書'), el('th', '')])), tb])) : el('div.empty', '該当する伝票がありません')
     ]);
   }

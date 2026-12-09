@@ -156,6 +156,87 @@ await step('伝票: 明細行 3 本(内訳項目つき・会計区分混在)を 
   assert.equal(await page.locator('tr.detail table tbody tr').count(), 3, '展開で明細行 3');
   await page.screenshot({ path: join(outDir, '03b-voucher.png'), fullPage: true });
 });
+await step('伝票内で精算: 立替支出を「精算済」で登録 → 精算書(1伝票=1精算書)+出金 1 件・整合一致・従属行 → フィルタ「立替(未精算のみ)」→ 未精算に戻すと出金が消える', async () => {
+  await tab('日々の記録');
+  const n0 = await state(() => Store.data.entries.length);
+  const s0 = await state(() => Store.data.advances.settlements.length);
+  const b0 = await state(() => Calc.bankBalances(Store.data).b1.balance);
+  await page.fill('.panel input[type=date]', '2026-12-10');
+  await page.click('.seg-type button[data-value="expense"]').catch(() => {});
+  await page.waitForTimeout(80);
+  await page.locator('.line-account').first().selectOption({ index: 2 });
+  await page.waitForTimeout(80);
+  await page.fill('.line-amount', '4800');
+  await page.fill('label.field:has-text("摘要") input', 'E2E 伝票内精算');
+  await page.click('.seg-pay button[data-value="advance"]'); await page.waitForTimeout(80);
+  await page.fill('label.field:has-text("立替者") input', '立替者Y');
+  assert.equal(await page.locator('.settle-date').count(), 0, '未精算のときは精算日を出さない');
+  await page.click('.seg-settle button[data-value="settled"]'); await page.waitForTimeout(80);
+  assert.ok(await page.isVisible('.inline-reason:has-text("承認が未チェック")'));
+  await page.fill('.settle-date', '2026-12-11');
+  await page.selectOption('.settle-bank', 'b1');
+  await page.check('.settle-form');
+  const ap = page.locator('.settle-approve'); const na = await ap.count(); assert.ok(na >= 2);
+  for (let i = 0; i < na; i++) await ap.nth(i).check();
+  await page.click('button:has-text("登録する")'); await page.waitForTimeout(250);
+  const r = await state((args) => {
+    const d = Store.data; const e = d.entries.find(x => x.desc === 'E2E 伝票内精算'); const s = d.advances.settlements.find(x => x.entryIds.length === 1 && x.entryIds[0] === e.id);
+    const p = d.entries.filter(x => x.type === 'settlement' && x.settlementId === (s && s.id));
+    return { n: d.entries.length, sN: d.advances.settlements.length, s: s && { no: s.no, settled: s.settledDate, bank: s.settledBankAccountId, formIssued: s.formIssued, appr: s.approvals.every(a => a.checked && a.date) }, p: p.map(x => ({ amount: x.amount, date: x.date, bank: x.bankAccountId })), status: e.advance.status, mode: Calc.voucherSettlementMode(d, e), bank: Calc.bankBalances(d).b1.balance, ok: Calc.integrity(d).ok };
+  });
+  assert.equal(r.n, n0 + 2, '立替伝票 + 出金伝票'); assert.equal(r.sN, s0 + 1);
+  assert.ok(r.s && r.s.settled === '2026-12-11' && r.s.bank === 'b1' && r.s.formIssued && r.s.appr, JSON.stringify(r.s));
+  assert.deepEqual(r.p, [{ amount: 4800, date: '2026-12-11', bank: 'b1' }]);
+  assert.equal(r.status, 'settled'); assert.equal(r.mode, 'single'); assert.equal(r.bank, b0 - 4800); assert.equal(r.ok, true);
+  // 一覧: 出金は独立行ではなく従属行
+  assert.equal(await page.locator('tr.voucher-row:has-text("立替精算 立替者Y")').count(), 0, '出金伝票を独立行にしない');
+  assert.ok(await page.isVisible('tr.detail.sub:has-text("↳ 精算 2026-12-11")'), '従属行');
+  await page.selectOption('.filter-type', 'settlement'); await page.waitForTimeout(150);
+  assert.equal(await page.locator('tr.voucher-row:has-text("立替精算 立替者Y")').count(), 1, '種別「立替精算」では独立行で見える');
+  await page.selectOption('.filter-type', 'advance-unsettled'); await page.waitForTimeout(150);
+  assert.ok(await page.isVisible('tr.voucher-row:has-text("立替者Z")')); assert.equal(await page.locator('tr.voucher-row:has-text("立替者Y")').count(), 0);
+  await page.selectOption('.filter-type', ''); await page.waitForTimeout(150);
+  // 編集 → 未精算に戻す
+  await page.locator('tr.voucher-row:has-text("E2E 伝票内精算") button:has-text("編集")').click(); await page.waitForTimeout(150);
+  assert.ok(await page.isVisible('.seg-settle button.on[data-value="settled"]'));
+  assert.equal(await page.locator('.line-amount[readonly]').count(), 0, '1伝票=1精算書 はロックしない');
+  await page.click('.seg-settle button[data-value="unsettled"]'); await page.waitForTimeout(80);
+  await page.click('#main button.btn.primary:has-text("保存")'); await page.waitForTimeout(250);
+  const r2 = await state(() => { const d = Store.data; const e = d.entries.find(x => x.desc === 'E2E 伝票内精算'); return { n: d.entries.length, payouts: d.entries.filter(x => x.type === 'settlement' && x.settlementId === e.advance.settlementId).length, status: e.advance.status, sN: d.advances.settlements.length, bank: Calc.bankBalances(d).b1.balance, ok: Calc.integrity(d).ok, unsettledY: Calc.unsettledAdvances(d).byPerson['立替者Y'].total }; });
+  assert.equal(r2.n, n0 + 1); assert.equal(r2.payouts, 0); assert.equal(r2.status, 'unsettled'); assert.equal(r2.sN, s0 + 1, '精算書は承認待ちで残る'); assert.equal(r2.bank, b0); assert.equal(r2.ok, true); assert.equal(r2.unsettledY, 4800);
+  // 立替タブ側にも同じデータが見える(承認待ち)
+  await tab('立替');
+  assert.ok(await page.isVisible('tr.person-row:has-text("立替者Y")'));
+  assert.ok(await page.isVisible('tr:has-text("立替者Y") .badge:has-text("承認済・精算待ち")'));
+});
+await step('スクロール: 一覧最下部の伝票行をクリックしても先頭に飛ばない(展開は行の DOM だけ差し替え、refresh は位置を保つ)', async () => {
+  await tab('日々の記録');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(120);
+  const y0 = await state(() => window.scrollY);
+  assert.ok(y0 > 300, 'スクロールできる長さがある: ' + y0);
+  const rows = page.locator('tr.voucher-row'); const n = await rows.count(); assert.ok(n >= 20, '一覧 ' + n + ' 件');
+  const linesBefore = await page.locator('tr.detail.lines').count();
+  await rows.last().click(); await page.waitForTimeout(200);
+  assert.equal(await state(() => window.scrollY), y0, '展開後も scrollY が変わらない');
+  assert.equal(await page.locator('tr.detail.lines').count(), linesBefore + 1, '明細行が展開される');
+  await rows.last().click(); await page.waitForTimeout(200);
+  assert.equal(await page.locator('tr.detail.lines').count(), linesBefore, '折りたたみ');
+  assert.equal(await state(() => window.scrollY), y0);
+  // 全体再描画(フィルタ変更)でも位置を保つ
+  await page.evaluate(() => window.scrollTo(0, 400)); await page.waitForTimeout(80);
+  await page.locator('.filter-type').selectOption('expense'); await page.waitForTimeout(200);
+  assert.equal(await state(() => window.scrollY), 400, 'refresh でも scrollY を保つ');
+  await page.locator('.filter-type').selectOption(''); await page.waitForTimeout(150);
+  // 立替タブの人別行(refresh 経由)も先頭に飛ばない
+  await tab('立替');
+  await page.evaluate(() => window.scrollTo(0, 150)); await page.waitForTimeout(80);
+  const yB = await state(() => window.scrollY);
+  await page.locator('tr.person-row').first().click(); await page.waitForTimeout(200);
+  const yA = await state(() => window.scrollY);
+  assert.ok(yA === yB || yA === await state(() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight)), '立替タブ: ' + yB + ' -> ' + yA);
+  await page.locator('tr.person-row').first().click(); await page.waitForTimeout(100);
+  await page.evaluate(() => window.scrollTo(0, 0));
+});
 await step('立替: 精算書作成 → 承認 → 精算を記録(出金が1件生成・精算済)', async () => {
   await tab('立替');
   const row = page.locator('tr.person-row:has-text("立替者Z")');
@@ -496,22 +577,35 @@ await step('レビュー回帰 H3: 全角・カンマ・円の金額を受理し
   assert.equal(await state(() => Store.data.entries.length), n0 + 1);
   assert.ok((await page.locator('.toast').allTextContents()).some(t => /読めません/.test(t)));
 });
-await step('レビュー回帰 H2/M5: 精算書に含めた立替は別の精算書に入れられず、記録側でも金額を変えられない', async () => {
+await step('レビュー回帰 H2/M5: まとめ精算書に含めた立替は別の精算書に入れられず、記録側でも金額を変えられない(1伝票=1精算書 はロックせず精算ブロックで扱う)', async () => {
   const r = await state(() => {
     const d = Store.data;
-    const e = d.entries.find(x => x.advance && x.advance.status !== 'settled' && x.advance.settlementId);
-    const other = { id: 'dup', no: '9999-001', person: e.advance.person, entryIds: [e.id], approvals: [], settledDate: null };
+    // まとめ精算書(2 伝票)を作る
+    const base = d.entries.find(x => x.type === 'expense' && x.payment === 'advance');
+    const mk = (id) => { const x = JSON.parse(JSON.stringify(base)); x.id = id; x.no = 'V-9' + id.slice(-2); x.desc = 'まとめ精算テスト ' + id; x.advance = { person: '立替者M', personId: null, status: 'unsettled', settledDate: null, settledBankAccountId: null, settlementId: 'multi' }; return x; };
+    d.entries.push(mk('m01'), mk('m02'));
+    d.advances.settlements.push({ id: 'multi', no: '9999-000', person: '立替者M', entryIds: ['m01', 'm02'], approvals: [], settledDate: null, createdAt: '2026-12-01', requestDate: '2026-12-01', affiliation: '', payoutEntryId: null, formIssued: false });
+    const other = { id: 'dup', no: '9999-001', person: '立替者M', entryIds: ['m01'], approvals: [], settledDate: null };
     d.advances.settlements.push(other);
     let threw = null; try { Calc.recordSettlement(d, 'dup', d.bankAccounts[0].id, '2026-12-20'); } catch (err) { threw = err.message; }
     d.advances.settlements = d.advances.settlements.filter(x => x.id !== 'dup');
-    return { threw, id: e.id };
+    const single = d.entries.find(x => x.desc === 'E2E 伝票内精算');
+    return { threw, id: 'm01', mode: Calc.voucherSettlementMode(d, d.entries.find(x => x.id === 'm01')), singleId: single.id, singleMode: Calc.voucherSettlementMode(d, single) };
   });
   assert.match(r.threw, /精算書 No\./);
+  assert.equal(r.mode, 'multi'); assert.equal(r.singleMode, 'single');
   await page.evaluate(id => UI.App.show('entries', { edit: id }), r.id); await page.waitForTimeout(150);
   assert.equal(await page.locator('.line-amount').first().evaluate(i => i.readOnly), true);
   assert.equal(await page.locator('.line-account').first().evaluate(i => i.disabled), true);
-  assert.ok(await page.isVisible('.note.warn:has-text("精算書 No.")'));
-  await page.evaluate(() => UI.App.show('entries')); await page.waitForTimeout(100);
+  assert.ok(await page.isVisible('.note.warn:has-text("まとめ精算書 No.")'));
+  assert.equal(await page.locator('.seg-settle').count(), 0, 'まとめ精算では精算セグメントを出さない');
+  assert.ok(await page.isVisible('button:has-text("立替タブで扱う")'));
+  assert.equal(await page.locator('#main button.btn.danger:has-text("削除")').evaluate(b => b.disabled), true);
+  // 1伝票=1精算書 の伝票はロックされず、精算ブロックが使える
+  await page.evaluate(id => UI.App.show('entries', { edit: id }), r.singleId); await page.waitForTimeout(150);
+  assert.equal(await page.locator('.line-amount').first().evaluate(i => i.readOnly), false);
+  assert.equal(await page.locator('.seg-settle').count(), 1);
+  await page.evaluate(() => { const d = Store.data; d.entries = d.entries.filter(x => x.id !== 'm01' && x.id !== 'm02'); d.advances.settlements = d.advances.settlements.filter(x => x.id !== 'multi'); Store.commit(); UI.App.show('entries'); }); await page.waitForTimeout(100);
 });
 await step('レビュー回帰 H4: 写真は localStorage の下書きに含めない', async () => {
   await state(async () => {

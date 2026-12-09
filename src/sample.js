@@ -130,12 +130,12 @@ var Sample = (function () {
     d.entries = E;
 
     // 精算書(立替者B: 承認済・精算済)
-    const sB = { id: Calc.uid('s'), no: '2026-001', person: '立替者B', affiliation: '体育委員会', requestDate: '2026-06-20', entryIds: E.filter(e => e.advance && e.advance.person === '立替者B').map(e => e.id), createdAt: '2026-06-20', period: null, approvals: [{ role: '会計', checked: true, date: '2026-06-22' }, { role: '会長', checked: true, date: '2026-06-23' }], settledDate: null, settledBankAccountId: null };
+    const sB = { id: Calc.uid('s'), no: '2026-001', person: '立替者B', affiliation: '体育委員会', requestDate: '2026-06-20', entryIds: E.filter(e => e.advance && e.advance.person === '立替者B').map(e => e.id), createdAt: '2026-06-20', period: null, payoutEntryId: null, formIssued: false, approvals: [{ role: '会計', checked: true, date: '2026-06-22' }, { role: '会長', checked: true, date: '2026-06-23' }], settledDate: null, settledBankAccountId: null };
     sB.period = Calc.settlementPeriod(d, sB);
     d.advances.settlements.push(sB);
     Calc.recordSettlement(d, sB.id, 'b1', '2026-06-25');
     // 精算書(立替者C: 承認待ち)
-    const sC = { id: Calc.uid('s'), no: '2026-002', person: '立替者C', affiliation: '夏祭り実行委員', requestDate: '2026-08-10', entryIds: E.filter(e => e.advance && e.advance.person === '立替者C').map(e => e.id), createdAt: '2026-08-10', period: null, approvals: [{ role: '会計', checked: true, date: '2026-08-12' }, { role: '会長', checked: false, date: null }], settledDate: null, settledBankAccountId: null };
+    const sC = { id: Calc.uid('s'), no: '2026-002', person: '立替者C', affiliation: '夏祭り実行委員', requestDate: '2026-08-10', entryIds: E.filter(e => e.advance && e.advance.person === '立替者C').map(e => e.id), createdAt: '2026-08-10', period: null, payoutEntryId: null, formIssued: false, approvals: [{ role: '会計', checked: true, date: '2026-08-12' }, { role: '会長', checked: false, date: null }], settledDate: null, settledBankAccountId: null };
     sC.period = Calc.settlementPeriod(d, sC);
     d.advances.settlements.push(sC);
     for (const id of sC.entryIds) Calc.byId(d.entries, id).advance.settlementId = sC.id;
